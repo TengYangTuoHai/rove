@@ -24,14 +24,15 @@ type sideList struct {
 }
 
 type sideRow struct {
-	element, source ui.Element
+	// Handles, not build values: these rows outlive the pass that made them.
+	element, source ui.Handle
 	value           sideDrag
 	index           int // the 1-based position the session accepts
 	y, height       float32
 }
 
-func (l *sideList) add(element, source ui.Element, value sideDrag, index int, height float32) {
-	l.rows = append(l.rows, sideRow{element, source, value, index, l.nextY, height})
+func (l *sideList) add(element, source ui.Handle, value sideDrag, index int, height float32) {
+	l.rows = append(l.rows, sideRow{element: element, source: source, value: value, index: index, y: l.nextY, height: height})
 	l.nextY += height + sideRowGap
 }
 
@@ -69,7 +70,7 @@ func (l sideList) destination(d sideDrag, y float32) (int, bool) {
 	return to, true
 }
 
-func (l sideList) animate(d sideDrag, to int, preview bool) {
+func (l sideList) animate(c *ui.Context, d sideDrag, to int, preview bool) {
 	order := l.rows
 	if preview {
 		order = slices.Clone(l.rows)
@@ -86,18 +87,19 @@ func (l sideList) animate(d sideDrag, to int, preview bool) {
 		// Animate absolute parent coordinates. When a drop changes the real
 		// order, the new layout baseline is subtracted immediately while the
 		// keyed animation retains its current position and velocity.
-		shown := row.element.AnimateTo("sidebar-y", y, sideRowMotion)
-		row.element.Translate(0, shown-row.y)
-		if row.source.Dragging() {
+		element := c.Resolve(row.element)
+		shown := element.AnimateTo("sidebar-y", y, sideRowMotion)
+		element.Translate(0, shown-row.y)
+		if c.Resolve(row.source).Dragging() {
 			// MyGo paints the drag copy independently of the source's opacity.
-			row.element.Opacity(0)
+			element.Opacity(0)
 		}
 		y += row.height + sideRowGap
 	}
 }
 
 type sideGroup struct {
-	element, head ui.Element
+	element, head ui.Handle
 	height        float32
 	spaces        sideList
 }
@@ -114,7 +116,7 @@ type sideRelease struct {
 
 // update gives the entire viewport one drop target, including gaps and empty
 // space below the rows. A nonzero result commits a confirmed, allowed move.
-func (layout sideReorder) update(viewport ui.Element, scroll *ui.ScrollState) (sideDrag, int) {
+func (layout sideReorder) update(c *ui.Context, viewport ui.Element, scroll *ui.ScrollState) (sideDrag, int) {
 	release := ui.Local(viewport, "sort-release", func() sideRelease { return sideRelease{} })
 	viewport.ObserveInput(func(ev ui.InputEvent) {
 		if ev.Button != 0 {
@@ -143,7 +145,7 @@ func (layout sideReorder) update(viewport ui.Element, scroll *ui.ScrollState) (s
 	if over && d.Kind == "machine" {
 		to, valid = layout.groups.destination(d, y)
 	}
-	layout.groups.animate(d, to, valid)
+	layout.groups.animate(c, d, to, valid)
 	if drop && valid {
 		if row := layout.groups.rows[to]; row.value != d {
 			move = row.index
@@ -158,7 +160,7 @@ func (layout sideReorder) update(viewport ui.Element, scroll *ui.ScrollState) (s
 		if over && d.Kind == "space" && y >= list.top && (y < bottom || last) {
 			to, valid = list.destination(d, y)
 		}
-		list.animate(d, to, valid)
+		list.animate(c, d, to, valid)
 		if drop && valid && list.rows[to].value != d {
 			move = list.rows[to].index
 		}

@@ -44,7 +44,7 @@ func newSidebarDragTest(t *testing.T, places []*herdr.Space, machines []*herdr.M
 				}
 				layout = f.app.spaceItems(c, f.places, f.machines, nil)
 			})
-			if d, to := layout.update(viewport, &f.scroll); to > 0 {
+			if d, to := layout.update(c, viewport, &f.scroll); to > 0 {
 				f.moves = append(f.moves, struct {
 					value sideDrag
 					to    int

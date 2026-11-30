@@ -1,25 +1,25 @@
 {
-  "version": "0.1.18",
+  "version": "0.1.22",
   "targets": {
     "linux-aarch64": {
-      "url": "https://releases.herdr.dev/core/0.1.18/herdr-core-linux-aarch64.tar.gz",
-      "sha256": "cf33393cf950bb763734dc3e16610ab9daf8492391a4ef0de56026cd7f752853"
+      "url": "https://releases.herdr.dev/core/0.1.22/herdr-core-linux-aarch64.tar.gz",
+      "sha256": "98757985245d45f8d73dd85e68b139b7f167c28488bb89edd9834c3f5a5cf4cf"
     },
     "linux-x86_64": {
-      "url": "https://releases.herdr.dev/core/0.1.18/herdr-core-linux-x86_64.tar.gz",
-      "sha256": "5b2f97cb4b2a9d7a6b2cc5942628203ed9fbb7cc0c2b4b09ad8a6f5648e246b7"
+      "url": "https://releases.herdr.dev/core/0.1.22/herdr-core-linux-x86_64.tar.gz",
+      "sha256": "3054ec3992ce80c5715d721caa9dcefa6056721d15dc113f4750afce763ba5df"
     },
     "macos-aarch64": {
-      "url": "https://releases.herdr.dev/core/0.1.18/herdr-core-macos-aarch64.tar.gz",
-      "sha256": "77d8af092e25ae650f4424d6dad27514f6916a11d807fb0752858cd27c21e4fc"
+      "url": "https://releases.herdr.dev/core/0.1.22/herdr-core-macos-aarch64.tar.gz",
+      "sha256": "90798daadefa8d126b90ef0bcdbe9c7dda9c6cfbf011a247065ab5da348f350e"
     },
     "macos-x86_64": {
-      "url": "https://releases.herdr.dev/core/0.1.18/herdr-core-macos-x86_64.tar.gz",
-      "sha256": "15a12b80e93ec4e074dbdb82fa8a66e529857abfbdfb456f94d5116dc438fedc"
+      "url": "https://releases.herdr.dev/core/0.1.22/herdr-core-macos-x86_64.tar.gz",
+      "sha256": "35144041969e870ddb4edcd2fd08fd26dfe5cee7d18e6b48adb276f90a48aa19"
     },
     "windows-x86_64": {
-      "url": "https://releases.herdr.dev/core/0.1.18/herdr-core-windows-x86_64.zip",
-      "sha256": "2e54e0b1dcbd652a7e89b14c588178f8241b9732fdc4e5f2b27208829b0bfbbc"
+      "url": "https://releases.herdr.dev/core/0.1.22/herdr-core-windows-x86_64.zip",
+      "sha256": "37cae9d6c522e205efcdb55a42d354285f41b8cbb4c6e60fb505b73b151966c9"
     }
   }
 }

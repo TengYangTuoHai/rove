@@ -308,6 +308,17 @@ CLOSE 2, RESIZE 3, FOCUS 4, FACTS 5. Channel 0 carries JSON-RPC.
 - App commands are app-side: create a terminal (`terminal.run` with labels
   and `keep:true`), then write the document; close kills the terminal.
 
+Rove bundles herdr-core 0.1.22 (`cmd/prepare-hc/release.json`). It is still
+protocol generation 1 and every method above is unchanged. 0.1.19–0.1.22
+added only: chunked `terminal.put_begin`/`put_chunk`/`put_finish`/`put_abort`
+(feature `put_chunks`), the `restart_environment` feature, and
+`keeps_running_after_logout`/`logout_linger_user`/`login_session` on
+`machine.list`, `hello` and `server.status`. Only the linger fields change
+what the window shows: a remote Linux core that would end its programs at
+logout is marked in Settings → Machines, the Add a machine sheet and the
+sidebar's machine header, with the `sudo loginctl enable-linger` command to
+copy.
+
 ## Where this port puts it
 
 | Original | Here |

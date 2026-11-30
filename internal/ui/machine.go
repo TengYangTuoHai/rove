@@ -195,6 +195,16 @@ func (a *App) machineAddOverlay(c *ui.Context) {
 	if st.item[st.query] != "" {
 		height += 34
 	}
+	var logout *herdr.Machine
+	for _, m := range a.S.Machines() {
+		if m.StopsAtLogout() {
+			logout = m
+			break
+		}
+	}
+	if logout != nil {
+		height += 70
+	}
 	panel := a.card(c, width, height).Absolute().Top((a.H - height) / 2).Left((a.W - width) / 2)
 	panel.Padding(18, 18, 14, 18).Gap(0).Children(func() {
 		ui.Row(c).FillWidth().AlignItems(ui.Center).Children(func() {
@@ -221,6 +231,9 @@ func (a *App) machineAddOverlay(c *ui.Context) {
 				}
 			})
 		})
+		if logout != nil {
+			a.machineLogoutNotice(c, logout.Name, logout.LingerCommand(), true)
+		}
 		ui.Text(c, a.tr("Or type how ssh reaches it")).FontSize(a.fontSize(11.5)).FontWeight(500).TextColor(t.Dim).Padding(14, 0, 6, 0)
 		ui.Row(c).FillWidth().Gap(8).Children(func() {
 			field := ui.Row(c).Grow(1).Height(34).PaddingX(10).Radius(8).Border(1, t.Input).

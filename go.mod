@@ -4,7 +4,10 @@ go 1.27.3
 
 require (
 	github.com/ebitengine/purego v0.11.1
-	github.com/egoist/mygo v0.9.0
+	// v0.10.0 plus mygo #2374, which frees the text systems of ended
+	// Testers. v0.10.0 lacks it, and our UI tests then grow past 5 GB.
+	// Move to a release once one includes it.
+	github.com/egoist/mygo v0.10.1-0.20261126041718-a8dd9d257f1f
 	golang.org/x/image v0.46.0
 )
 

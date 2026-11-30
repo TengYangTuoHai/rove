@@ -1122,7 +1122,7 @@ func (a *App) settingsMachines(c *ui.Context) {
 		machines = a.S.Machines()
 	}
 	a.settingsCard(c, func() {
-		a.settingsMachineRow(c, "monitor", a.tr("This computer"), a.tr("where this window runs"), "connected", "", nil)
+		a.settingsMachineRow(c, "monitor", a.tr("This computer"), a.tr("where this window runs"), "", "connected", "", nil)
 		if len(machines) > 0 {
 			for _, m := range machines {
 				m := m
@@ -1131,9 +1131,12 @@ func (a *App) settingsMachines(c *ui.Context) {
 				if m.Why != nil {
 					why = *m.Why
 				}
-				a.settingsMachineRow(c, "server", m.Name, m.Target, m.State, why, func() {
+				a.settingsMachineRow(c, "server", m.Name, m.Target, m.Version, m.State, why, func() {
 					a.settingsMachineActions(c, m)
 				})
+				if m.StopsAtLogout() {
+					a.machineLogoutNotice(c, m.Name, m.LingerCommand(), true)
+				}
 			}
 			a.settingsDivider(c)
 			a.settingsAddMachineRow(c)
@@ -1166,8 +1169,8 @@ func (a *App) settingsEmptyMachines(c *ui.Context) {
 	})
 }
 
-// settingsMachineRow draws one machine and its status.
-func (a *App) settingsMachineRow(c *ui.Context, icon, name, target, state, why string, actions func()) {
+// settingsMachineRow draws one machine, the core it runs and its status.
+func (a *App) settingsMachineRow(c *ui.Context, icon, name, target, version, state, why string, actions func()) {
 	t := a.T
 	row := ui.Row(c).FillWidth().MinHeight(66).Padding(11, 16).Gap(12).
 		AlignItems(ui.Center)
@@ -1177,7 +1180,7 @@ func (a *App) settingsMachineRow(c *ui.Context, icon, name, target, state, why s
 		tile.Children(func() { a.icon(c, icon, 16, t.Muted) })
 		ui.Column(c).Grow(1).Gap(2).Children(func() {
 			ui.Text(c, name).FontSize(a.fontSize(13.5)).FontWeight(500).TextColor(t.Foreground)
-			ui.Text(c, target).FontSize(a.fontSize(11.5)).TextColor(t.Dim).Ellipsis("…")
+			ui.Text(c, machineSubtitle(target, version)).FontSize(a.fontSize(11.5)).TextColor(t.Dim).Ellipsis("…")
 			if why != "" {
 				ui.Text(c, why).FontSize(a.fontSize(11)).TextColor(t.Blocked).Ellipsis("…")
 			}
@@ -1189,6 +1192,52 @@ func (a *App) settingsMachineRow(c *ui.Context, icon, name, target, state, why s
 		if actions != nil {
 			actions()
 		}
+	})
+}
+
+// machineSubtitle is the line under a machine's name: how ssh reaches it and
+// which herdr-core answers there.
+func machineSubtitle(target, version string) string {
+	switch {
+	case version == "":
+		return target
+	case target == "":
+		return "hc " + version
+	}
+	return target + " · hc " + version
+}
+
+// machineLogoutNotice warns that a Linux machine ends its programs when the
+// last login closes, which would take its agents down with the ssh session,
+// and gives the one command an administrator runs there. compact leaves out
+// the explanation, for the Add a machine sheet.
+func (a *App) machineLogoutNotice(c *ui.Context, name, command string, compact bool) {
+	t := a.T
+	padTop, padBottom := float32(12), float32(12)
+	if compact {
+		padTop, padBottom = 8, 2
+	}
+	ui.Column(c).FillWidth().Padding(padTop, 16, padBottom, 16).Children(func() {
+		ui.Column(c).FillWidth().Padding(10, 12).Radius(8).Gap(5).
+			Background(Alpha(t.Blocked, 0.1)).Border(1, Alpha(t.Blocked, 0.35)).
+			Children(func() {
+				ui.Text(c, a.tr("Agents on %s stop when you disconnect", name)).
+					FontSize(a.fontSize(12.5)).FontWeight(500).TextColor(t.Foreground).Wrap()
+				if !compact {
+					ui.Text(c, a.tr("This server ends your programs when your last login closes, for example when your laptop sleeps.")).
+						FontSize(a.fontSize(11.5)).TextColor(t.Muted).Wrap()
+					ui.Text(c, a.tr("Run this on %s once:", name)).
+						FontSize(a.fontSize(11.5)).TextColor(t.Muted).Wrap()
+				}
+				ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
+					ui.Text(c, command).Font(TerminalFont).FontSize(a.fontSize(11)).
+						TextColor(t.Foreground).Grow(1).Ellipsis("…")
+					a.smallButton(c, a.tr("Copy"), func() {
+						c.WriteClipboard(command)
+						a.toast(a.tr("Copied"), command, "success")
+					})
+				})
+			})
 	})
 }
 

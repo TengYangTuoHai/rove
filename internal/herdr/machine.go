@@ -25,10 +25,48 @@ type Machine struct {
 	Via       bool    `json:"via"`
 	SinceMs   *uint64 `json:"since_ms"`
 	Why       *string `json:"why"`
+	// KeepsRunningAfterLogout is systemd's linger state as the other core
+	// last saw it (herdr-core 0.1.21 and later). Nil means the core said
+	// nothing: it is older, not Linux, or has not checked yet.
+	KeepsRunningAfterLogout *bool `json:"keeps_running_after_logout"`
+	// LogoutLingerUser is the account whose lingering decides that.
+	LogoutLingerUser *string `json:"logout_linger_user"`
 }
 
 // Connected reports whether the machine answers now.
 func (m *Machine) Connected() bool { return m.State == "connected" }
+
+// StopsAtLogout reports whether the machine's programs end when its last
+// login closes: a Linux core without lingering, which would take the agents
+// down with the ssh session. Nil from an older core is not a warning.
+func (m *Machine) StopsAtLogout() bool {
+	return m != nil && m.KeepsRunningAfterLogout != nil && !*m.KeepsRunningAfterLogout
+}
+
+// LingerCommand is the one command an administrator runs on that machine to
+// keep its programs after logout, named as the core reported it.
+func (m *Machine) LingerCommand() string {
+	user := "<user>"
+	if m != nil && m.LogoutLingerUser != nil && *m.LogoutLingerUser != "" {
+		user = shellArg(*m.LogoutLingerUser)
+	}
+	return "sudo loginctl enable-linger -- " + user
+}
+
+// shellArg quotes one word for a POSIX shell when it needs it.
+func shellArg(s string) string {
+	if s == "" {
+		return "''"
+	}
+	for _, r := range s {
+		safe := 'a' <= r && r <= 'z' || 'A' <= r && r <= 'Z' || '0' <= r && r <= '9' ||
+			r == '_' || r == '-' || r == '.' || r == '@' || r == '/' || r == ':' || r == '='
+		if !safe {
+			return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
+		}
+	}
+	return s
+}
 
 // RefreshMachines reads machine.list again, on the caller's goroutine.
 func (s *Session) RefreshMachines() { s.refreshMachines() }
@@ -137,7 +175,7 @@ func (s *Session) adoptMachines(raw json.RawMessage, initial bool) {
 		}
 		s.machines = append(s.machines, m)
 		s.machineByName[m.Name] = m
-		fmt.Fprintf(&sig, "%s|%s|%s|", m.Name, m.State, m.Version)
+		fmt.Fprintf(&sig, "%s|%s|%s|%t|", m.Name, m.State, m.Version, m.StopsAtLogout())
 		if m.State == "connected" {
 			was := before[m.Name]
 			if was == nil || was.State != "connected" {

@@ -30,7 +30,7 @@ func (a *App) spaces(c *ui.Context) {
 		viewport.Children(func() {
 			layout = a.spaceItems(c, a.S.Places(), a.S.Machines(), statuses)
 		})
-		if d, to := layout.update(viewport, scroll); to > 0 {
+		if d, to := layout.update(c, viewport, scroll); to > 0 {
 			switch d.Kind {
 			case "space":
 				a.S.MoveSpace(d.ID, to)
@@ -54,8 +54,9 @@ func (a *App) spaceItems(c *ui.Context, places []*herdr.Space, machines []*herdr
 		if len(machines) == 0 {
 			list := sideList{}
 			for _, sp := range places {
-				row := a.spaceRow(c, sp, places, statuses)
-				list.add(row, row, sideDrag{Kind: "space", ID: sp.ID, From: herdr.SpaceMachine(sp)}, sp.Index, sideRowHeight)
+				var rowHandle ui.Handle
+				a.spaceRow(c, sp, places, statuses).Bind(&rowHandle)
+				list.add(rowHandle, rowHandle, sideDrag{Kind: "space", ID: sp.ID, From: herdr.SpaceMachine(sp)}, sp.Index, sideRowHeight)
 			}
 			layout.spaces = append(layout.spaces, list)
 			return
@@ -830,10 +831,11 @@ func (a *App) machineGroup(c *ui.Context, name string, places []*herdr.Space, ma
 	}
 	folded := a.foldedMachines[name]
 	group := sideGroup{height: sideRowHeight, spaces: sideList{nextY: sideRowHeight + sideRowGap}}
-	group.element = ui.Column(c).Key(sideDrag{Kind: "machine", ID: name}).FillWidth().Gap(sideRowGap)
-	group.element.Children(func() {
+	element := ui.Column(c).Key(sideDrag{Kind: "machine", ID: name}).FillWidth().Gap(sideRowGap)
+	element.Bind(&group.element)
+	element.Children(func() {
 		head := ui.Row(c).Key("header").Height(sideRowHeight).FillWidth().PaddingX(8).Gap(7).Radius(8).AlignItems(ui.Center)
-		group.head = head
+		head.Bind(&group.head)
 		head.Cursor(ui.CursorPointer)
 		var plus ui.Element
 		head.Children(func() {
@@ -847,6 +849,18 @@ func (a *App) machineGroup(c *ui.Context, name string, places []*herdr.Space, ma
 				label = a.tr("This computer")
 			}
 			ui.Text(c, label).FontSize(a.fontSize(11)).TextColor(t.Dim).Grow(1).Ellipsis("…")
+			if info != nil && info.StopsAtLogout() {
+				tip := a.tr("Agents stop when you disconnect. Click for the fix.")
+				mark := ui.Box(c).Size(15, 15).Shrink(0).Radius(4).Center().Label(tip).Tooltip(tip).
+					Background(Alpha(t.Blocked, 0.15)).Cursor(ui.CursorPointer)
+				mark.Children(func() {
+					ui.Text(c, "!").FontSize(a.fontSize(10)).FontWeight(700).TextColor(t.Blocked)
+				})
+				if mark.Clicked() {
+					a.settings.Section = "machines"
+					a.OpenOverlay("settings")
+				}
+			}
 			if !connected {
 				ui.Text(c, a.tr(machineStateText(state))).FontSize(a.fontSize(11)).TextColor(t.Dim)
 			} else {
@@ -909,8 +923,9 @@ func (a *App) machineGroup(c *ui.Context, name string, places []*herdr.Space, ma
 			return
 		}
 		for _, sp := range mine {
-			row := a.spaceRow(c, sp, places, statuses)
-			group.spaces.add(row, row, sideDrag{Kind: "space", ID: sp.ID, From: name}, sp.Index, sideRowHeight)
+			var rowHandle ui.Handle
+			a.spaceRow(c, sp, places, statuses).Bind(&rowHandle)
+			group.spaces.add(rowHandle, rowHandle, sideDrag{Kind: "space", ID: sp.ID, From: name}, sp.Index, sideRowHeight)
 			group.height += sideRowGap + sideRowHeight
 		}
 	})

@@ -94,6 +94,25 @@
   "thisComputer": "This computer",
   "whereThisWindowRuns": "where this window runs",
   "aMachineRunsItsOwnHerdrCoreSo": "A machine runs its own herdr-core, so its agents keep working when this Mac sleeps.",
+  "agentsOnSStopWhenYouDisconnect": "Agents on {arg1} stop when you disconnect",
+  "@agentsOnSStopWhenYouDisconnect": {
+    "placeholders": {
+      "arg1": {
+        "type": "String"
+      }
+    }
+  },
+  "agentsStopWhenYouDisconnectClickForTheFix": "Agents stop when you disconnect. Click for the fix.",
+  "thisServerEndsYourProgramsWhenYourLastLoginCloses": "This server ends your programs when your last login closes, for example when your laptop sleeps.",
+  "runThisOnSOnce": "Run this on {arg1} once:",
+  "@runThisOnSOnce": {
+    "placeholders": {
+      "arg1": {
+        "type": "String"
+      }
+    }
+  },
+  "copied": "Copied",
   "noOtherMachinesYet": "No other machines yet",
   "addAServerOrAMacFromYour": "Add a server or a Mac from your ~/.ssh/config, or type how ssh reaches it. Its terminals and agents run there, and keep working when this Mac sleeps.",
   "addMachine": "Add machine",

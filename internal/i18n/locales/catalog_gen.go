@@ -875,6 +875,62 @@ func (msgs Messages) AMachineRunsItsOwnHerdrCoreSo() string {
 	return Catalog.Format(msgs.locale, "aMachineRunsItsOwnHerdrCoreSo", nil)
 }
 
+// AgentsOnSStopWhenYouDisconnect says "Agents on {arg1} stop when you disconnect"
+// in the language the app shows.
+func AgentsOnSStopWhenYouDisconnect(arg1 string) string {
+	return In(i18n.Locale()).AgentsOnSStopWhenYouDisconnect(arg1)
+}
+
+// AgentsOnSStopWhenYouDisconnect says "Agents on {arg1} stop when you disconnect"
+// in the language of msgs.
+func (msgs Messages) AgentsOnSStopWhenYouDisconnect(arg1 string) string {
+	return Catalog.Format(msgs.locale, "agentsOnSStopWhenYouDisconnect", map[string]any{"arg1": arg1})
+}
+
+// AgentsStopWhenYouDisconnectClickForTheFix says "Agents stop when you disconnect. Click for the fix."
+// in the language the app shows.
+func AgentsStopWhenYouDisconnectClickForTheFix() string {
+	return In(i18n.Locale()).AgentsStopWhenYouDisconnectClickForTheFix()
+}
+
+// AgentsStopWhenYouDisconnectClickForTheFix says "Agents stop when you disconnect. Click for the fix."
+// in the language of msgs.
+func (msgs Messages) AgentsStopWhenYouDisconnectClickForTheFix() string {
+	return Catalog.Format(msgs.locale, "agentsStopWhenYouDisconnectClickForTheFix", nil)
+}
+
+// ThisServerEndsYourProgramsWhenYourLastLoginCloses says "This server ends your programs when your last login closes, for example when your laptop sleeps."
+// in the language the app shows.
+func ThisServerEndsYourProgramsWhenYourLastLoginCloses() string {
+	return In(i18n.Locale()).ThisServerEndsYourProgramsWhenYourLastLoginCloses()
+}
+
+// ThisServerEndsYourProgramsWhenYourLastLoginCloses says "This server ends your programs when your last login closes, for example when your laptop sleeps."
+// in the language of msgs.
+func (msgs Messages) ThisServerEndsYourProgramsWhenYourLastLoginCloses() string {
+	return Catalog.Format(msgs.locale, "thisServerEndsYourProgramsWhenYourLastLoginCloses", nil)
+}
+
+// RunThisOnSOnce says "Run this on {arg1} once:"
+// in the language the app shows.
+func RunThisOnSOnce(arg1 string) string { return In(i18n.Locale()).RunThisOnSOnce(arg1) }
+
+// RunThisOnSOnce says "Run this on {arg1} once:"
+// in the language of msgs.
+func (msgs Messages) RunThisOnSOnce(arg1 string) string {
+	return Catalog.Format(msgs.locale, "runThisOnSOnce", map[string]any{"arg1": arg1})
+}
+
+// Copied says "Copied"
+// in the language the app shows.
+func Copied() string { return In(i18n.Locale()).Copied() }
+
+// Copied says "Copied"
+// in the language of msgs.
+func (msgs Messages) Copied() string {
+	return Catalog.Format(msgs.locale, "copied", nil)
+}
+
 // NoOtherMachinesYet says "No other machines yet"
 // in the language the app shows.
 func NoOtherMachinesYet() string { return In(i18n.Locale()).NoOtherMachinesYet() }
