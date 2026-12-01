@@ -19,6 +19,9 @@ func main() {
 	myui.RegisterFonts()
 	theme := myui.ThemeByName("graphite")
 	app := myui.NewApp(nil, theme)
+	// Register before Run: a click can launch the app, and arrives while the
+	// first window is still being built.
+	mygo.App.OnNotificationClick(app.HandleNotificationClick)
 	app.LoadSettings()
 	mygo.App.WhenReady(func() {
 		app.StartLocalization()

@@ -112,7 +112,7 @@ func TestAgentAlertSettingsGateNotificationAndSound(t *testing.T) {
 					if tc.status == "blocked" {
 						title = "Needs you"
 					}
-					if got := notifications[0]; got.Title != title+" · Working session" || got.Body != "Project" || !got.Silent {
+					if got := notifications[0]; got.Title != title+" · Working session" || got.Body != "Project" || !got.Silent || got.ID != agentNotificationID(herdr.Agent{Address: "t1"}) {
 						t.Fatalf("notification content or system sound = %+v", got)
 					}
 				}
@@ -333,6 +333,29 @@ func TestAgentNotificationClickNavigates(t *testing.T) {
 	app.openAgentAlerts()
 	if app.overlay != "settings" || s.ActiveSpaceID() != "space" {
 		t.Fatal("stale notification changed the current view")
+	}
+}
+
+func TestAgentNotificationIDNavigates(t *testing.T) {
+	s := fullscreenSession(t)
+	app := NewApp(s, ThemeByName("graphite"))
+	s.SelectTab("full")
+	app.overlay = "settings"
+	ag := herdr.Agent{Address: "tleft", Space: "space"}
+	app.HandleNotificationClick(agentNotificationID(ag))
+	app.HandleNotificationClick("not an agent notification")
+	if _, tab := s.Active(); tab == nil || tab.ID != "full" {
+		t.Fatal("notification ID changed navigation outside the UI thread")
+	}
+	app.openAgentAlerts()
+	if _, tab := s.Active(); tab == nil || tab.ID != "split" {
+		t.Fatalf("notification ID did not open the agent tab: %+v", tab)
+	}
+	if pane := s.FocusedPane(); pane.Terminal != "tleft" || app.overlay != "" {
+		t.Fatalf("notification ID did not reveal the agent: pane = %+v, overlay = %q", pane, app.overlay)
+	}
+	if got, ok := agentFromNotificationID(agentNotificationID(ag)); !ok || got != ag {
+		t.Fatalf("notification ID round trip = %+v, %v", got, ok)
 	}
 }
 

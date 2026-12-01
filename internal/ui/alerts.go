@@ -2,6 +2,7 @@ package ui
 
 import (
 	"context"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"io"
@@ -80,14 +81,15 @@ func (a *App) showAgentAlert(ag herdr.Agent) {
 	}
 	notify := a.alerts.notify
 	if notify == nil {
+		onClick := func() { a.activateAgentAlert(ag) }
 		notify = func(opts mygo.NotificationOptions) error {
-			return sendSystemAgentNotification(opts, func() { a.activateAgentAlert(ag) })
+			return sendSystemAgentNotification(opts, onClick)
 		}
 	}
 	// Authorization can wait for the user. Keep it off the UI thread and
 	// leave sound playback governed by the existing app preferences.
 	go func() {
-		err := notify(mygo.NotificationOptions{Title: title + " · " + name, Body: body, Silent: true})
+		err := notify(mygo.NotificationOptions{ID: agentNotificationID(ag), Title: title + " · " + name, Body: body, Silent: true})
 		if err != nil {
 			message := a.tr(err.Error())
 			if errors.Is(err, mygo.ErrNotificationsDenied) {
@@ -101,13 +103,61 @@ func (a *App) showAgentAlert(ag herdr.Agent) {
 	}
 }
 
+// agentNotificationPrefix marks the notification IDs that name an agent. The
+// ID keeps the agent's space and terminal, so a click can still find the task
+// after the window was closed and opened again.
+const agentNotificationPrefix = "rove.agent:"
+
+func agentNotificationID(ag herdr.Agent) string {
+	payload := ag.Space + "\n" + ag.Address
+	return agentNotificationPrefix + base64.RawURLEncoding.EncodeToString([]byte(payload))
+}
+
+func agentFromNotificationID(id string) (herdr.Agent, bool) {
+	encoded, ok := strings.CutPrefix(id, agentNotificationPrefix)
+	if !ok {
+		return herdr.Agent{}, false
+	}
+	payload, err := base64.RawURLEncoding.DecodeString(encoded)
+	if err != nil {
+		return herdr.Agent{}, false
+	}
+	space, address, ok := strings.Cut(string(payload), "\n")
+	if !ok || address == "" {
+		return herdr.Agent{}, false
+	}
+	return herdr.Agent{Space: space, Address: address}, true
+}
+
+// HandleNotificationClick opens the agent a notification names. It also
+// receives clicks on notifications of an earlier run, which is why the ID
+// carries the agent instead of a pointer kept in memory.
+func (a *App) HandleNotificationClick(id string) {
+	if ag, ok := agentFromNotificationID(id); ok {
+		a.activateAgentAlert(ag)
+	}
+}
+
 // activateAgentAlert queues navigation for the UI thread and presents the window.
 func (a *App) activateAgentAlert(ag herdr.Agent) {
 	a.mu.Lock()
+	for _, pending := range a.alerts.pending {
+		if pending.Address == ag.Address && pending.Space == ag.Space {
+			a.mu.Unlock()
+			return
+		}
+	}
 	a.alerts.pending = append(a.alerts.pending, ag)
 	a.mu.Unlock()
 	if a.Win != nil {
+		if a.Win.IsMinimized() {
+			a.Win.Restore()
+		}
 		a.Win.Show()
+		// Invalidate coalesces with a frame already in flight. An explicit
+		// Update always builds another frame, so the queue is consumed.
+		a.Win.Update(func() {})
+		return
 	}
 	a.Repaint()
 }
@@ -132,7 +182,7 @@ func sendSystemAgentNotification(opts mygo.NotificationOptions, onClick func()) 
 		// notify-send waits until the notification is clicked or dismissed.
 		return sendDesktopNotificationAction(context.Background(), "linux", opts, onClick)
 	}
-	return sendSystemNotification(opts)
+	return showSystemNotification(opts, onClick)
 }
 
 func sendSystemNotification(opts mygo.NotificationOptions) error {
@@ -145,6 +195,25 @@ func sendSystemNotification(opts mygo.NotificationOptions) error {
 		return fmt.Errorf("system notifications require a packaged app; run go tool mygo dev or go tool mygo build")
 	}
 	return mygo.NewNotification(opts).ShowContext(ctx)
+}
+
+// showSystemNotification uses the app's native notification service, whose
+// clicks reach the app on every desktop. The desktop commands remain a
+// fallback where that service is unavailable.
+func showSystemNotification(opts mygo.NotificationOptions, onClick func()) error {
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	if !mygo.NotificationsSupported() {
+		if runtime.GOOS == "darwin" {
+			return fmt.Errorf("system notifications require a packaged app; run go tool mygo dev or go tool mygo build")
+		}
+		return sendDesktopNotification(ctx, runtime.GOOS, opts)
+	}
+	notification := mygo.NewNotification(opts)
+	if onClick != nil {
+		notification.OnClick(onClick)
+	}
+	return notification.ShowContext(ctx)
 }
 
 func (a *App) previewAlertSound(name string) {

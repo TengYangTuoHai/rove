@@ -50,7 +50,7 @@ The current macOS build is ad hoc signed and is not notarized. After installing 
 
 ### Notifications
 
-On macOS, system notifications require a packaged app or `go tool mygo dev`, and permission must be granted when requested. Linux uses `notify-send` (`libnotify-bin` on Debian/Ubuntu, `libnotify` on Fedora/Arch) in a graphical session. Windows uses native notifications; allow Rove in **Settings → System → Notifications** if needed.
+Clicking a notification opens the agent it belongs to, also when Rove has to be brought back first. On macOS, system notifications require a packaged app or `go tool mygo dev`, and permission must be granted when requested. Linux uses `notify-send` (`libnotify-bin` on Debian/Ubuntu, `libnotify` on Fedora/Arch) in a graphical session. Windows uses native notifications; allow Rove in **Settings → System → Notifications** if needed.
 
 ## Development
 

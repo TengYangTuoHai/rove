@@ -50,7 +50,7 @@ Rove 使用 Go 和 [MyGo](https://github.com/egoist/mygo) 构建，通过 [herdr
 
 ### 通知
 
-macOS 的系统通知需要打包后的应用或通过 `go tool mygo dev` 运行，并在系统提示时授权。Linux 通过 `notify-send` 发送通知，需要图形桌面会话和对应软件包（Debian/Ubuntu 为 `libnotify-bin`，Fedora/Arch 为 `libnotify`）。Windows 使用原生通知；如有需要，请在 **设置 → 系统 → 通知** 中允许 Rove 发送通知。
+点击系统通知会打开对应的代理任务，即使需要先把 Rove 带回前台也一样。macOS 的系统通知需要打包后的应用或通过 `go tool mygo dev` 运行，并在系统提示时授权。Linux 通过 `notify-send` 发送通知，需要图形桌面会话和对应软件包（Debian/Ubuntu 为 `libnotify-bin`，Fedora/Arch 为 `libnotify`）。Windows 使用原生通知；如有需要，请在 **设置 → 系统 → 通知** 中允许 Rove 发送通知。
 
 ## 开发
 
