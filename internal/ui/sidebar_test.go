@@ -110,6 +110,7 @@ func TestSidebarFoldsPersistBetweenLaunches(t *testing.T) {
 	first.LoadSettings()
 	first.toggleAgents()
 	first.toggleMachine("gpu")
+	first.toggleAgentShelf(agentWorking)
 	first.saveSettings()
 
 	second := NewApp(nil, ThemeByName("graphite"))
@@ -120,9 +121,13 @@ func TestSidebarFoldsPersistBetweenLaunches(t *testing.T) {
 	if !second.foldedMachines["gpu"] {
 		t.Errorf("the folded machine came back unfolded: %v", second.foldedMachines)
 	}
+	if !second.agentsWorkingExpanded {
+		t.Error("the working shelf came back folded")
+	}
 
 	second.toggleAgents()
 	second.toggleMachine("gpu")
+	second.toggleAgentShelf(agentWorking)
 	second.saveSettings()
 
 	third := NewApp(nil, ThemeByName("graphite"))
@@ -132,6 +137,9 @@ func TestSidebarFoldsPersistBetweenLaunches(t *testing.T) {
 	}
 	if third.foldedMachines["gpu"] {
 		t.Errorf("the unfolded machine came back folded: %v", third.foldedMachines)
+	}
+	if third.agentsWorkingExpanded {
+		t.Error("the folded working shelf came back unfolded")
 	}
 }
 

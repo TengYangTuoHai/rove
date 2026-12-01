@@ -148,9 +148,14 @@ full cleaned path identify one project across spaces. Equal directory names
 show full paths, remote groups name their machine, and unavailable cwd is
 "Unknown project". Projects sort by name; rows retain attention order and
 newest-turn order, with sub-agents staying under their parent. Status
-sections "Needs you" / "Done" / "Working" / "Idle": headers h30 `px8 pt8`
-11 medium colored by status with a count; status rows are two lines h44
-`px8 radius8` 2 px apart. The top line h22 keeps a space row's inset:
+grouping follows T3 Code: pinned agents lead, active agents (blocked, idle
+and unknown words) follow, and working and done agents sit in two shelves
+held against the bottom. Pinned and Active headers appear when their lists
+have rows; Working and Done always show their counts and fold/unfold. Both
+shelves start folded and expand upward, taking their room from the active
+list above; expanded shelf rows scroll within a 184 px cap. Headers h30
+`px8 pt8` 11 medium colored by status with a count; status rows are two
+lines h44 `px8 radius8` 2 px apart. The top line h22 keeps a space row's inset:
 program icon 14, "space · detail" 12.5 (idle muted), status at right:
 spinner 12 working, `Needs you` pill (h18 px6 radius5, blocked at 15 %
 alpha), 7 px ring idle, 7 px dot done. The bottom line h18 starts under the

@@ -339,6 +339,26 @@ func (msgs Messages) UnknownProject() string {
 	return Catalog.Format(msgs.locale, "unknownProject", nil)
 }
 
+// Pinned says "Pinned"
+// in the language the app shows.
+func Pinned() string { return In(i18n.Locale()).Pinned() }
+
+// Pinned says "Pinned"
+// in the language of msgs.
+func (msgs Messages) Pinned() string {
+	return Catalog.Format(msgs.locale, "pinned", nil)
+}
+
+// Active says "Active"
+// in the language the app shows.
+func Active() string { return In(i18n.Locale()).Active() }
+
+// Active says "Active"
+// in the language of msgs.
+func (msgs Messages) Active() string {
+	return Catalog.Format(msgs.locale, "active", nil)
+}
+
 // On says "On"
 // in the language the app shows.
 func On() string { return In(i18n.Locale()).On() }

@@ -247,12 +247,17 @@ func (a *App) agents(c *ui.Context) {
 				ui.Text(c, a.tr("No agent status yet. Older agents or tmux may not report.")).
 					FontSize(a.fontSize(12)).TextColor(t.Dim).Wrap()
 			})
+			return
 		}
-		ui.Scroll(c).Grow(1).Children(func() {
-			ui.Column(c).FillWidth().PaddingX(8).Gap(2).Children(func() {
-				a.agentGroups(c, list, a.S.Terminals(), a.S.Places())
+		if a.settings.AgentsGrouping == agentsByProject {
+			ui.Scroll(c).Grow(1).Children(func() {
+				ui.Column(c).FillWidth().PaddingX(8).Gap(2).Children(func() {
+					a.agentGroups(c, list, a.S.Terminals(), a.S.Places())
+				})
 			})
-		})
+			return
+		}
+		a.agentStatusView(c, list, a.S.Terminals(), a.S.Places())
 	})
 }
 
@@ -306,19 +311,184 @@ func (a *App) agentGroupingMenu() []MenuItem {
 	return items
 }
 
-var agentSections = []struct {
-	word  string
+const (
+	agentPinned  = "pinned"
+	agentActive  = "active"
+	agentWorking = "working"
+	agentDone    = "done"
+)
+
+type agentSectionDef struct {
+	key   string
 	label string
-}{
-	{"blocked", "Needs you"},
-	{"done", "Done"},
-	{"working", "Working"},
-	{"idle", "Idle"},
+}
+
+var agentTopSections = []agentSectionDef{
+	{agentPinned, "Pinned"},
+	{agentActive, "Active"},
+}
+
+var agentShelfSections = []agentSectionDef{
+	{agentWorking, "Working"},
+	{agentDone, "Done"},
+}
+
+// agentShelfMaxHeight keeps a long shelf from swallowing the active list.
+const agentShelfMaxHeight float32 = 184
+
+// agentStatusKey is the section an agent belongs to. Pinned wins over the
+// status, as T3 Code keeps pinned threads above its Working shelf. Active is
+// everything still in hand: blocked, idle and unknown words.
+func agentStatusKey(word string, pinned bool) string {
+	if pinned {
+		return agentPinned
+	}
+	switch word {
+	case agentWorking:
+		return agentWorking
+	case agentDone:
+		return agentDone
+	default:
+		return agentActive
+	}
 }
 
 // agentGroups draws status or project sections, keeping each agent's own
 // sub-agents under its row.
 func (a *App) agentGroups(c *ui.Context, list []*herdr.Agent, all []*herdr.Terminal, places []*herdr.Space) {
+	if a.settings.AgentsGrouping == agentsByProject {
+		a.agentProjectGroups(c, list, all, places)
+		return
+	}
+	a.agentStatusView(c, list, all, places)
+}
+
+// agentStatusView draws T3 Code's two surfaces: pinned and active agents in
+// the scrolling top, working and done agents in shelves held against the
+// bottom. An expanding shelf takes its room from the top, so it grows upward.
+func (a *App) agentStatusView(c *ui.Context, list []*herdr.Agent, all []*herdr.Terminal, places []*herdr.Space) {
+	groups, subs, projects := a.agentStatusGroups(list, all, places)
+	ui.Scroll(c).Grow(1).MinHeight(0).Children(func() {
+		ui.Column(c).FillWidth().PaddingX(8).Gap(2).Children(func() {
+			for _, sec := range agentTopSections {
+				mine := groups[sec.key]
+				if len(mine) == 0 {
+					continue
+				}
+				a.agentSectionHead(c, sec, len(mine), false, false)
+				a.agentStatusRows(c, mine, subs, projects)
+			}
+		})
+	})
+	ui.Column(c).Shrink(0).FillWidth().PaddingX(8).Gap(2).Children(func() {
+		for _, sec := range agentShelfSections {
+			a.agentShelf(c, sec, groups[sec.key], subs, projects)
+		}
+	})
+}
+
+// agentStatusGroups resolves every row once, so both surfaces agree on the
+// section a parent takes from its most urgent sub-agent.
+func (a *App) agentStatusGroups(list []*herdr.Agent, all []*herdr.Terminal, places []*herdr.Space) (map[string][]*herdr.Agent, map[string][]subRow, map[string]string) {
+	shown := map[string]bool{}
+	for _, ag := range list {
+		shown[ag.Address] = true
+	}
+	groups := map[string][]*herdr.Agent{}
+	subs := map[string][]subRow{}
+	for _, ag := range list {
+		subs[ag.Address] = subAgents(all, shown, ag.Address, nil, 0)
+		word := sectionWord(ag.Status, subs[ag.Address])
+		key := agentStatusKey(word, ag.Pinned)
+		groups[key] = append(groups[key], ag)
+	}
+	for _, mine := range groups {
+		sort.SliceStable(mine, func(i, j int) bool { return newer(mine[i], mine[j]) })
+	}
+	return groups, subs, agentProjectLabels(list, all, places)
+}
+
+// agentShelf keeps the working and done sections against the bottom, with
+// their rows folded away by default as T3 Code's shelves are.
+func (a *App) agentShelf(c *ui.Context, sec agentSectionDef, mine []*herdr.Agent, subs map[string][]subRow, projects map[string]string) {
+	expanded := a.agentShelfExpanded(sec.key)
+	a.agentSectionHead(c, sec, len(mine), true, expanded)
+	if !expanded || len(mine) == 0 {
+		return
+	}
+	ui.Scroll(c).Shrink(0).MaxHeight(agentShelfMaxHeight).Children(func() {
+		ui.Column(c).FillWidth().Gap(2).Children(func() {
+			a.agentStatusRows(c, mine, subs, projects)
+		})
+	})
+}
+
+func (a *App) agentShelfExpanded(key string) bool {
+	switch key {
+	case agentWorking:
+		return a.agentsWorkingExpanded
+	case agentDone:
+		return a.agentsDoneExpanded
+	}
+	return false
+}
+
+func (a *App) toggleAgentShelf(key string) {
+	switch key {
+	case agentWorking:
+		a.agentsWorkingExpanded = !a.agentsWorkingExpanded
+		a.settings.AgentsWorkingExpanded = a.agentsWorkingExpanded
+	case agentDone:
+		a.agentsDoneExpanded = !a.agentsDoneExpanded
+		a.settings.AgentsDoneExpanded = a.agentsDoneExpanded
+	}
+}
+
+func (a *App) agentSectionHead(c *ui.Context, sec agentSectionDef, n int, shelf, expanded bool) {
+	t := a.T
+	head := ui.Row(c).Height(30).FillWidth().Padding(8, 8, 0, 8).Gap(6).AlignItems(ui.Center).Shrink(0)
+	if shelf {
+		head.Radius(6).Cursor(ui.CursorPointer)
+		if head.Hovered() {
+			head.Background(t.Hover)
+		}
+	}
+	color := t.Dim
+	switch sec.key {
+	case agentWorking:
+		color = t.Working
+	case agentDone:
+		color = t.Done
+	}
+	head.Children(func() {
+		ui.Text(c, a.tr(sec.label)).FontSize(a.fontSize(11)).FontWeight(500).TextColor(color)
+		ui.Text(c, itoa(n)).FontSize(a.fontSize(11)).TextColor(t.Dim)
+		ui.Spacer(c)
+		if !shelf {
+			return
+		}
+		icon := "chevron-right"
+		if expanded {
+			icon = "chevron-down"
+		}
+		a.icon(c, icon, 12, t.Dim)
+	})
+	if shelf && head.Clicked() {
+		a.toggleAgentShelf(sec.key)
+		a.Repaint()
+	}
+}
+
+func (a *App) agentStatusRows(c *ui.Context, mine []*herdr.Agent, subs map[string][]subRow, projects map[string]string) {
+	for _, ag := range mine {
+		a.agentRow(c, ag, projects[ag.Address])
+		for _, sub := range subs[ag.Address] {
+			a.subAgentRow(c, sub)
+		}
+	}
+}
+
+func (a *App) agentProjectGroups(c *ui.Context, list []*herdr.Agent, all []*herdr.Terminal, places []*herdr.Space) {
 	t := a.T
 	shown := map[string]bool{}
 	for _, ag := range list {
@@ -331,55 +501,24 @@ func (a *App) agentGroups(c *ui.Context, list []*herdr.Agent, all []*herdr.Termi
 		subs[ag.Address] = subAgents(all, shown, ag.Address, nil, 0)
 		section[ag.Address] = sectionWord(ag.Status, subs[ag.Address])
 	}
-	if a.settings.AgentsGrouping == agentsByProject {
-		for _, group := range agentProjects(list, all, places, section) {
-			label := group.Label
-			if group.Folder == "" {
-				label = a.tr("Unknown project")
-			}
-			head := ui.Row(c).Height(30).FillWidth().Padding(8, 8, 0, 8).Gap(6).AlignItems(ui.Center).
-				Tooltip(group.Folder)
-			head.Children(func() {
-				ui.Text(c, label).FontSize(a.fontSize(11)).FontWeight(500).TextColor(t.Dim).
-					Shrink(1).MinWidth(0).SingleLine()
-				ui.Text(c, itoa(len(group.Agents))).FontSize(a.fontSize(11)).TextColor(t.Dim)
-				ui.Spacer(c)
-				if group.Machine != "" {
-					a.machineChip(c, group.Machine)
-				}
-			})
-			for _, ag := range group.Agents {
-				a.agentRow(c, ag, "")
-				for _, sub := range subs[ag.Address] {
-					a.subAgentRow(c, sub)
-				}
-			}
+	for _, group := range agentProjects(list, all, places, section) {
+		label := group.Label
+		if group.Folder == "" {
+			label = a.tr("Unknown project")
 		}
-		return
-	}
-	// Status grouping gives each row a second line: the project it works in
-	// and the machine it runs on. Project grouping already says both in its
-	// headers.
-	projects := agentProjectLabels(list, all, places)
-	for _, sec := range agentSections {
-		var mine []*herdr.Agent
-		for _, ag := range list {
-			if section[ag.Address] == sec.word {
-				mine = append(mine, ag)
-			}
-		}
-		if len(mine) == 0 {
-			continue
-		}
-		sort.SliceStable(mine, func(i, j int) bool { return newer(mine[i], mine[j]) })
-		head := ui.Row(c).Height(30).FillWidth().Padding(8, 8, 0, 8).Gap(6).AlignItems(ui.Center)
+		head := ui.Row(c).Height(30).FillWidth().Padding(8, 8, 0, 8).Gap(6).AlignItems(ui.Center).
+			Tooltip(group.Folder)
 		head.Children(func() {
-			ui.Text(c, a.tr(sec.label)).FontSize(a.fontSize(11)).FontWeight(500).TextColor(t.Status(sec.word))
-			ui.Text(c, itoa(len(mine))).FontSize(a.fontSize(11)).TextColor(t.Dim)
+			ui.Text(c, label).FontSize(a.fontSize(11)).FontWeight(500).TextColor(t.Dim).
+				Shrink(1).MinWidth(0).SingleLine()
+			ui.Text(c, itoa(len(group.Agents))).FontSize(a.fontSize(11)).TextColor(t.Dim)
 			ui.Spacer(c)
+			if group.Machine != "" {
+				a.machineChip(c, group.Machine)
+			}
 		})
-		for _, ag := range mine {
-			a.agentRow(c, ag, projects[ag.Address])
+		for _, ag := range group.Agents {
+			a.agentRow(c, ag, "")
 			for _, sub := range subs[ag.Address] {
 				a.subAgentRow(c, sub)
 			}

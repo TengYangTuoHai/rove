@@ -47,11 +47,13 @@ type settingsFile struct {
 	BackgroundCheck bool            `json:"background_check"`
 	Telemetry       bool            `json:"telemetry"`
 
-	SidebarOpen     bool            `json:"sidebar_open"`
-	SidebarWidth    float32         `json:"sidebar_width"`
-	AgentsCollapsed bool            `json:"agents_collapsed"`
-	AgentsGrouping  string          `json:"agents_grouping"`
-	FoldedMachines  map[string]bool `json:"folded_machines"`
+	SidebarOpen           bool            `json:"sidebar_open"`
+	SidebarWidth          float32         `json:"sidebar_width"`
+	AgentsCollapsed       bool            `json:"agents_collapsed"`
+	AgentsGrouping        string          `json:"agents_grouping"`
+	AgentsWorkingExpanded bool            `json:"agents_working_expanded"`
+	AgentsDoneExpanded    bool            `json:"agents_done_expanded"`
+	FoldedMachines        map[string]bool `json:"folded_machines"`
 }
 
 // file is the state as the settings file keeps it.
@@ -70,6 +72,7 @@ func (s settingsState) file() settingsFile {
 		BackgroundCheck: s.BackgroundCheck, Telemetry: s.Telemetry,
 		SidebarOpen: s.SidebarOpen, SidebarWidth: s.SidebarWidth,
 		AgentsCollapsed: s.AgentsCollapsed, AgentsGrouping: s.AgentsGrouping,
+		AgentsWorkingExpanded: s.AgentsWorkingExpanded, AgentsDoneExpanded: s.AgentsDoneExpanded,
 		FoldedMachines: s.FoldedMachines,
 	}
 }
@@ -115,6 +118,8 @@ func readSettings(data []byte, s settingsState) settingsState {
 	take("sidebar_width", &s.SidebarWidth)
 	take("agents_collapsed", &s.AgentsCollapsed)
 	take("agents_grouping", &s.AgentsGrouping)
+	take("agents_working_expanded", &s.AgentsWorkingExpanded)
+	take("agents_done_expanded", &s.AgentsDoneExpanded)
 	take("folded_machines", &s.FoldedMachines)
 	return s.sanitized()
 }
@@ -235,6 +240,8 @@ func (a *App) LoadSettings() {
 	a.SidebarOpen = a.settings.SidebarOpen
 	a.SidebarWidth = a.settings.SidebarWidth
 	a.agentsCollapsed = a.settings.AgentsCollapsed
+	a.agentsWorkingExpanded = a.settings.AgentsWorkingExpanded
+	a.agentsDoneExpanded = a.settings.AgentsDoneExpanded
 	a.foldedMachines = a.settings.FoldedMachines
 	a.sidebarShown = a.SidebarWidth
 	if !a.SidebarOpen {

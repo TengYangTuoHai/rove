@@ -30,6 +30,8 @@
   "showByStatus": "Show by status",
   "showByProject": "Show by project",
   "unknownProject": "Unknown project",
+  "pinned": "Pinned",
+  "active": "Active",
   "on": "On",
   "off": "Off",
   "manage": "Manage",

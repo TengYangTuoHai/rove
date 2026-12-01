@@ -68,8 +68,10 @@ type App struct {
 	// splitRatio is the spaces list's share of the sidebar's two lists;
 	// agentsCollapsed folds the agents list to its header, as the settings
 	// keep it.
-	splitRatio      float32
-	agentsCollapsed bool
+	splitRatio            float32
+	agentsCollapsed       bool
+	agentsWorkingExpanded bool
+	agentsDoneExpanded    bool
 	// paneDrag stays true while a divider is held, including frames without
 	// pointer movement. paneDirty keeps changed sizes until it is released.
 	paneDrag  bool

@@ -30,6 +30,8 @@
   "showByStatus": "按狀態顯示",
   "showByProject": "按專案顯示",
   "unknownProject": "未知專案",
+  "pinned": "置頂",
+  "active": "活躍",
   "on": "開",
   "off": "關",
   "manage": "管理",

@@ -30,6 +30,8 @@
   "showByStatus": "状態別に表示",
   "showByProject": "プロジェクト別に表示",
   "unknownProject": "不明なプロジェクト",
+  "pinned": "ピン留め",
+  "active": "アクティブ",
   "on": "オン",
   "off": "オフ",
   "manage": "管理",

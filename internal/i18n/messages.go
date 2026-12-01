@@ -33,6 +33,8 @@ var messageIDs = map[string]string{
 	"Show by status":                   "showByStatus",
 	"Show by project":                  "showByProject",
 	"Unknown project":                  "unknownProject",
+	"Pinned":                           "pinned",
+	"Active":                           "active",
 	"On":                               "on",
 	"Off":                              "off",
 	"Manage":                           "manage",

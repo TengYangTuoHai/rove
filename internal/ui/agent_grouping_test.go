@@ -137,6 +137,7 @@ func TestAgentGroupingKeepsPrioritySubAgentsAndRows(t *testing.T) {
 		{Address: "done-old", Title: "older done", Status: "done", At: 1},
 		{Address: "done-new", Title: "newer done", Status: "done", At: 2},
 		{Address: "blocked", Title: "blocked parent", Status: "blocked"},
+		{Address: "pinned", Title: "pinned parent", Status: "working", Pinned: true},
 	}
 	original := append([]*herdr.Agent(nil), list...)
 	all := []*herdr.Terminal{}
@@ -147,11 +148,13 @@ func TestAgentGroupingKeepsPrioritySubAgentsAndRows(t *testing.T) {
 	child.Cwd = "/other/project"
 	child.Status = &herdr.Status{State: "blocked"}
 	all = append(all, child)
+	app.agentsWorkingExpanded = true
+	app.agentsDoneExpanded = true
 	tt := myui.NewTester(func(c *myui.Context) {
-		myui.Column(c).Width(268).Gap(2).Children(func() {
+		myui.Column(c).Size(268, 600).Gap(2).Children(func() {
 			app.agentGroups(c, list, all, nil)
 		})
-	}, 400, 400)
+	}, 400, 700)
 	checkOrder := func(names []string) {
 		t.Helper()
 		last := float32(-1)
@@ -164,7 +167,7 @@ func TestAgentGroupingKeepsPrioritySubAgentsAndRows(t *testing.T) {
 		}
 	}
 	tt.Frame()
-	for _, label := range []string{"Needs you", "Done", "Working"} {
+	for _, label := range []string{"Pinned", "Active", "Working", "Done"} {
 		if !tt.HasText(label) {
 			t.Errorf("status section %q missing", label)
 		}
@@ -175,15 +178,75 @@ func TestAgentGroupingKeepsPrioritySubAgentsAndRows(t *testing.T) {
 	if _, ok := tt.Find("/work/rove"); ok {
 		t.Fatalf("a status row shows a project path: %q", tt.Texts())
 	}
-	checkOrder([]string{"idle parent", "worker needs approval", "blocked parent", "newer done", "older done", "newer work", "older work"})
+	checkOrder([]string{"pinned parent", "idle parent", "worker needs approval", "blocked parent", "newer work", "older work", "newer done", "older done"})
 	app.settings.AgentsGrouping = agentsByProject
 	tt.Frame()
 	if !tt.HasText("rove") || tt.HasText("Working") || tt.HasText("Done") || tt.HasText("project") {
 		t.Fatalf("project headers/sub-agent attachment incorrect: %q", tt.Texts())
 	}
-	checkOrder([]string{"rove", "idle parent", "worker needs approval", "blocked parent", "newer done", "older done", "newer work", "older work"})
+	checkOrder([]string{"rove", "idle parent", "worker needs approval", "blocked parent", "newer done", "older done", "newer work", "older work", "pinned parent"})
 	if !slices.Equal(list, original) {
 		t.Fatal("grouping mutated the source list")
+	}
+}
+
+// TestAgentStatusShelvesStayAtBottomAndExpandUpward folds working and done
+// into shelves at the bottom. Expanding the working shelf takes its room
+// from the active list above, so its header moves up while the done header
+// stays on the bottom edge.
+func TestAgentStatusShelvesStayAtBottomAndExpandUpward(t *testing.T) {
+	RegisterFonts()
+	app := NewApp(&herdr.Session{}, ThemeByName("graphite"))
+	list := []*herdr.Agent{
+		{Address: "work-one", Title: "work one", Status: "working", At: 2},
+		{Address: "work-two", Title: "work two", Status: "working", At: 1},
+		{Address: "done-one", Title: "done one", Status: "done"},
+		{Address: "idle-one", Title: "idle one", Status: "idle"},
+	}
+	tt := myui.NewTester(func(c *myui.Context) {
+		myui.Column(c).Size(268, 500).Children(func() {
+			app.agentStatusView(c, list, nil, nil)
+		})
+	}, 400, 700)
+	tt.Frame()
+	if tt.HasText("work one") || tt.HasText("done one") {
+		t.Fatalf("folded shelf rows are showing: %q", tt.Texts())
+	}
+	working, ok := tt.Find("Working")
+	if !ok {
+		t.Fatal("working shelf header is not drawn")
+	}
+	done, ok := tt.Find("Done")
+	if !ok {
+		t.Fatal("done shelf header is not drawn")
+	}
+	if done.Y <= working.Y {
+		t.Fatalf("done shelf at %v is not below working at %v", done.Y, working.Y)
+	}
+	if done.Y+done.H < 480 {
+		t.Fatalf("done shelf ends at %v, not against the bottom of the 500 px list", done.Y+done.H)
+	}
+
+	if err := tt.Click("Working"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !app.agentsWorkingExpanded {
+		t.Fatal("clicking the working shelf did not unfold it")
+	}
+	expanded, ok := tt.Find("Working")
+	if !ok || !tt.HasText("work one") || !tt.HasText("work two") {
+		t.Fatalf("expanded working shelf lost its rows: %q", tt.Texts())
+	}
+	if expanded.Y >= working.Y {
+		t.Fatalf("working shelf did not expand upward: %v, was %v", expanded.Y, working.Y)
+	}
+	after, ok := tt.Find("Done")
+	if !ok || after.Y != done.Y {
+		t.Fatalf("done shelf moved from %v to %v while working expanded", done.Y, after.Y)
+	}
+	if tt.HasText("done one") {
+		t.Fatal("expanding working also unfolded done")
 	}
 }
 
