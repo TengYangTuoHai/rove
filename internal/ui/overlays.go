@@ -56,6 +56,7 @@ var paletteCommands = append([]paletteCommand{
 	{"Maximize window", "Window", "window.maximize", "restore"},
 	{"Close window", "Window", "window.close", "quit"},
 	{"Settings", "App", "app.settings", "preferences options config look font theme sound"},
+	{"Check for updates", "App", "app.check_updates", "upgrade version release"},
 	{"Keys", "App", "app.help", "keybindings shortcuts help"},
 	{"Welcome", "App", "app.welcome", "intro start onboarding"},
 	{"Zoom in", "App", "app.zoom_in", "bigger font size"},

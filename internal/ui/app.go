@@ -18,6 +18,7 @@ import (
 
 	"rove/internal/herdr"
 	"rove/internal/i18n"
+	updater "rove/internal/update"
 )
 
 const (
@@ -123,15 +124,18 @@ type App struct {
 	palette PaletteState
 	notes   []Toast
 
-	closing   closeState
-	prompt    PromptState
-	settings  settingsState
-	alerts    alertState
-	picker    pickerState
-	menuItems []MenuItem
-	menuTitle string
-	menuX     float32
-	menuY     float32
+	autoInstall     atomic.Bool
+	backgroundCheck atomic.Bool
+	updates         *updater.Checker
+	closing         closeState
+	prompt          PromptState
+	settings        settingsState
+	alerts          alertState
+	picker          pickerState
+	menuItems       []MenuItem
+	menuTitle       string
+	menuX           float32
+	menuY           float32
 
 	panel         string
 	files         filesPanel
@@ -167,6 +171,7 @@ func NewApp(s *herdr.Session, theme *Theme) *App {
 		settings:       defaultSettings(),
 		terminalStyle:  terminal.Font{Family: TerminalFont, Size: 14},
 		terminalPrefs:  terminalPreferences{clipboard: true, contrast: 1},
+		updates:        updater.New(),
 		terms:          map[string]*paneTerm{},
 		focusRetry:     map[string]int{},
 		starting:       map[string]bool{},

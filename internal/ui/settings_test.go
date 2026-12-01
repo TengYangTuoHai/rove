@@ -59,19 +59,26 @@ func TestDefaultSettings(t *testing.T) {
 	}
 }
 
-func TestSettingsSearchOmitsUnimplementedSections(t *testing.T) {
+func TestSettingsSearchFindsUpdates(t *testing.T) {
 	app := NewApp(nil, ThemeByName("graphite"))
-	for _, query := range []string{"", "updates", "privacy", "channel", "automatic", "background", "herdr-core", "telemetry", "reports"} {
+	for _, query := range []string{"updates", "channel", "automatic", "background", "version"} {
 		app.settings.Search = query
+		found := false
 		for _, result := range app.settingsResults() {
-			if result.Section == "updates" || result.Section == "privacy" {
+			if result.Section == "updates" {
+				found = true
+			}
+			if result.Section == "privacy" {
 				t.Errorf("search %q advertised hidden setting %q", query, result.Title)
 			}
+		}
+		if !found {
+			t.Errorf("search %q found no update setting", query)
 		}
 	}
 }
 
-func TestSettingsHidesUnimplementedSections(t *testing.T) {
+func TestSettingsShowsUpdatesAndHidesPrivacy(t *testing.T) {
 	RegisterFonts()
 	for _, section := range []string{"look", "terminal", "machines", "alerts", "updates", "privacy"} {
 		t.Run(section, func(t *testing.T) {
@@ -84,13 +91,13 @@ func TestSettingsHidesUnimplementedSections(t *testing.T) {
 					t.Errorf("active section %q is missing", label)
 				}
 			}
-			for _, label := range []string{"Updates", "Privacy", "Channel", "Install automatically", "Check in the background", "Check now", "View notes  ›", "Anonymous usage counts", "View the report", "What would be sent", "Copy"} {
+			for _, label := range []string{"Privacy", "Anonymous usage counts", "View the report", "What would be sent"} {
 				if _, ok := tt.Find(label); ok {
 					t.Errorf("placeholder %q is still visible", label)
 				}
 			}
 			want := section
-			if section == "updates" || section == "privacy" {
+			if section == "privacy" {
 				want = "look"
 			}
 			if app.settings.Section != want {
@@ -98,10 +105,17 @@ func TestSettingsHidesUnimplementedSections(t *testing.T) {
 			}
 			body := map[string]string{
 				"look": "Appearance", "terminal": "Clipboard",
-				"machines": "Add machine", "alerts": "Done",
+				"machines": "Add machine", "alerts": "Done", "updates": "Version",
 			}[want]
 			if _, ok := tt.Find(body); !ok {
 				t.Errorf("section content %q is missing", body)
+			}
+			if section == "updates" {
+				for _, label := range []string{"Version", "Status", "Update channel", "Install automatically", "Check in the background"} {
+					if _, ok := tt.Find(label); !ok {
+						t.Errorf("Updates section is missing %q", label)
+					}
+				}
 			}
 		})
 	}

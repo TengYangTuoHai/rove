@@ -234,6 +234,8 @@ func (a *App) LoadSettings() {
 		}
 	}
 	a.setLanguage(a.settings.Language)
+	a.applyUpdateChannel()
+	a.syncUpdatePrefs()
 	a.Zoom = a.settings.Zoom
 	a.applyTerminalFont()
 	a.applyTerminalPreferences()
@@ -253,6 +255,7 @@ func (a *App) LoadSettings() {
 // as every frame that changed one calls it and the rest do nothing.
 func (a *App) saveSettings() {
 	a.applyTerminalPreferences()
+	a.syncUpdatePrefs()
 	a.settings.Zoom = a.Zoom
 	if a.settingsPath == "" {
 		return

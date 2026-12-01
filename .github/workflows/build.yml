@@ -81,12 +81,14 @@ jobs:
       - name: Build packages with bundled hc
         env:
           PLATFORMS: ${{ matrix.platforms }}
+          MYGO_UPDATER_PRIVATE_KEY: ${{ secrets.MYGO_UPDATER_PRIVATE_KEY }}
         run: go tool mygo build -platform "$PLATFORMS"
 
       - name: Collect native installers
         env:
           TARGET_OS: ${{ matrix.os }}
           BUILD_VERSION: ${{ needs.version.outputs.version }}
+          REQUIRE_UPDATES: "1"
         run: bash scripts/collect-installers.sh "$TARGET_OS" "$BUILD_VERSION"
 
       - name: Upload packages
@@ -97,6 +99,9 @@ jobs:
             artifacts/*.dmg
             artifacts/*-setup-*.exe
             artifacts/*.deb
+            artifacts/*.tar.gz
+            artifacts/*.delta
+            artifacts/update-*.json
           if-no-files-found: error
           compression-level: 0
           retention-days: 7
@@ -125,9 +130,4 @@ jobs:
           generate_release_notes: true
           prerelease: ${{ needs.version.outputs.prerelease == 'true' }}
           fail_on_unmatched_files: true
-          files: |
-            artifacts/rove-${{ needs.version.outputs.version }}-arm64.dmg
-            artifacts/rove-${{ needs.version.outputs.version }}-amd64.dmg
-            artifacts/rove-setup-${{ needs.version.outputs.version }}-amd64.exe
-            artifacts/rove_*_arm64.deb
-            artifacts/rove_*_amd64.deb
+          files: artifacts/*

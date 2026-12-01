@@ -30,6 +30,8 @@ Rove 使用 Go 和 [MyGo](https://github.com/egoist/mygo) 构建，通过 [herdr
 
 **按自己的习惯使用。** 自定义主题、字体、外观和快捷键；浏览文件、预览更改、创建 Git 提交，或通过命令面板快速查找操作。界面支持英语、简体中文、繁体中文和日语。
 
+**保持最新。** Rove 会从 GitHub Releases 检查经过签名的更新，可在后台安装，并在你准备好时重启到新版本。
+
 ## 安装
 
 从 [GitHub Releases](https://github.com/TengYangTuoHai/rove/releases) 下载适合系统的安装包：
@@ -91,6 +93,8 @@ MyGo 可构建 macOS `.app`、Windows 应用目录和 Linux 软件包。生成 D
 
 Rove 默认将 `settings.json`、`keys.json` 和 `view.json` 保存在 `~/.config/rove`。设置 `XDG_CONFIG_HOME` 后，配置位于其 `rove` 子目录；设置 `ROVE_HOME` 可直接指定配置目录。设置和快捷键可在应用内修改。
 
+更新在 **设置 → 更新** 中管理。**稳定版**只跟随正式版本；**预览版**还会包含开发版本。可在此关闭自动安装和后台检查。通过 `go run .` 运行的构建，以及由包管理器安装的版本，无法自行更新；请使用安装它的包管理器更新。
+
 Spaces 的拖动顺序会保存在 `view.json`，在重启和机器文档刷新后恢复；每个空间仍留在原来的机器中。Agents 标题旁的分组按钮可切换“按状态显示”和“按项目显示”，并记住选择。按状态显示采用 T3 Code 的结构：置顶和活跃在前，工作中与已完成位于底部 shelf，默认折叠并向上展开。项目按机器和工作目录区分。
 
 Rove 支持 Kitty 图片协议，新建终端会通过 `DSH_TUI_IMAGE_PROTOCOL=kitty` 告知 dsh-tui，避免核心与窗口的探测回包乱序导致图片被误判为不可用。Rove 启动环境中显式设置的协议会保留。已存在的终端保留原环境，可新建终端，或用 `DSH_TUI_IMAGE_PROTOCOL=kitty dsh-tui` 启动。
@@ -118,6 +122,12 @@ go test ./...
 ```
 
 提交翻译修改时，请一并提交更新后的 `catalog_gen.go`。
+
+### 签名的更新
+
+发布构建会为应用内更新器签名。公钥位于 [mygo.json](mygo.json) 的 `updates` 段；对应的私钥不得提交到仓库。请将 `mygo-update.key` 的内容保存为 GitHub Actions 密钥 `MYGO_UPDATER_PRIVATE_KEY`。
+
+设置该密钥后，`go tool mygo build` 会为每个平台生成 `update-<target>.json`、签名压缩包和可选的增量更新。`scripts/collect-installers.sh` 会把它们与安装包一起收集，发布工作流再将它们全部发布到 `v<version>` 标签下。应用会读取最新匹配版本的清单。未设置密钥时，发布任务会失败，避免发布无法更新的安装包。
 
 ## 发布
 

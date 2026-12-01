@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"rove/internal/assets"
+	updater "rove/internal/update"
 )
 
 // TerminalFont is the font terminals draw in, registered from the app's own
@@ -161,6 +162,7 @@ func defaultSettings() settingsState {
 		DoneSound:       "Glass",
 		NeedsSound:      "Ping",
 		MutedAgents:     map[string]bool{},
+		UpdateChannel:   updater.ChannelPreview,
 		AutoInstall:     true,
 		BackgroundCheck: true,
 		Telemetry:       true,
@@ -258,6 +260,8 @@ func (a *App) Run(action string) {
 			a.settings.Section = "look"
 		}
 		a.ToggleOverlay("settings")
+	case "app.check_updates":
+		go a.checkUpdates(false)
 	case "app.help":
 		a.ToggleOverlay("help")
 	case "app.welcome":

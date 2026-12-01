@@ -7,3 +7,6 @@ build/
 /resources/linux-*/bin/
 /resources/windows-*/bin/
 /resources/*/.hc-*/
+# Update signing key: keep it in the CI secret, never in the repository.
+/mygo-update.key
+/mygo-update.pub

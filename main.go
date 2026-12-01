@@ -51,6 +51,7 @@ func main() {
 			return
 		}
 		app.Attach(session)
+		app.StartUpdates()
 		app.ServeControl()
 		if overlay := os.Getenv("ROVE_OVERLAY"); overlay != "" {
 			app.OpenOverlay(overlay)

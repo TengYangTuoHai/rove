@@ -7,6 +7,10 @@
   "linux": {
     "depends": ["libnotify-bin", "libnotify4"]
   },
+  "updates": {
+    "publicKey": "e+qs8ruFcpR/yW2iDRJ+gKiNHaGVw40I0hYgmgBN67I=",
+    "github": "TengYangTuoHai/rove"
+  },
   "i18n": { "dir": "internal/i18n/locales", "source": "en" },
   "buildCommand": "go run ./cmd/prepare-hc",
   "macos": {

@@ -30,6 +30,8 @@ Built with Go and [MyGo](https://github.com/egoist/mygo), Rove uses [herdr-core]
 
 **Make it yours.** Customize themes, fonts, appearance, and shortcuts. Browse files, preview changes, create Git commits, and find actions in the command palette. The interface supports English, Simplified Chinese, Traditional Chinese, and Japanese.
 
+**Stay current.** Rove checks GitHub Releases for signed updates, can install them in the background, and restarts into the new version when you are ready.
+
 ## Install
 
 Download a package for your system from [GitHub Releases](https://github.com/TengYangTuoHai/rove/releases):
@@ -91,6 +93,8 @@ MyGo builds macOS `.app` bundles, Windows app directories, and Linux packages. D
 
 Rove stores `settings.json`, `keys.json`, and `view.json` in `~/.config/rove` by default. Set `XDG_CONFIG_HOME` to use its `rove` subdirectory, or set `ROVE_HOME` to choose the configuration directory directly. Settings and shortcuts can be changed in the app.
 
+Updates are managed in **Settings → Updates**. **Stable** follows stable releases; **Preview** also includes development builds. Automatic installs and background checks can be turned off there. Builds started with `go run .` and installs managed by a package manager cannot update themselves; use the package manager that installed them.
+
 Dragged space order is saved in `view.json` and restored after restarts and machine document refreshes; spaces stay on their original machines. The grouping button beside Agents switches between status and project grouping and remembers your choice. Status grouping follows T3 Code: pinned and active agents lead, while working and done agents sit in bottom shelves that start folded and expand upward. Projects are identified by machine and working directory.
 
 Rove supports Kitty graphics and sets `DSH_TUI_IMAGE_PROTOCOL=kitty` in new terminals so dsh-tui can use images even when the core's query replies arrive before the window's graphics reply. Explicit protocol choices in Rove's launch environment are preserved. Existing terminals keep their original environment; open a new terminal or launch with `DSH_TUI_IMAGE_PROTOCOL=kitty dsh-tui`.
@@ -118,6 +122,12 @@ go test ./...
 ```
 
 Include the updated `catalog_gen.go` when committing catalog changes.
+
+### Signed updates
+
+Release builds are signed for the in-app updater. The public key is in the `updates` section of [mygo.json](mygo.json); the matching private key must stay out of the repository. Set `MYGO_UPDATER_PRIVATE_KEY` to the contents of `mygo-update.key` as a GitHub Actions secret.
+
+With that secret present, `go tool mygo build` writes `update-<target>.json`, a signed archive, and optional delta updates for each platform. `scripts/collect-installers.sh` copies them next to the installers, and the release workflow publishes all of them under the `v<version>` tag. The app reads the manifest of the newest matching release. Without the secret, the release job fails rather than publishing an install that cannot update.
 
 ## Releases
 

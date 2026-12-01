@@ -462,5 +462,84 @@
   "idle2": "idle",
   "lightWindows2": "light windows",
   "darkWindows2": "dark windows",
-  "systemNotificationsRequirePackagedApp": "system notifications require a packaged app; run go tool mygo dev or go tool mygo build"
+  "systemNotificationsRequirePackagedApp": "system notifications require a packaged app; run go tool mygo dev or go tool mygo build",
+  "updates": "Updates",
+  "keepRoveCurrentOrCheckForANewerVersion": "Keep Rove current, or check for a newer version.",
+  "version": "Version",
+  "theVersionOfRoveRunningNow": "The version of Rove running now.",
+  "status": "Status",
+  "checkForUpdates": "Check for updates",
+  "installUpdate": "Install update",
+  "restartNow": "Restart now",
+  "updateChannel": "Update channel",
+  "stableReleasesOrDevelopmentBuildsAsWell": "Stable releases, or development builds as well.",
+  "installAutomatically": "Install automatically",
+  "downloadAndInstallUpdatesAsTheyAppearRestartWhenYouAreReady": "Download and install updates as they appear; restart when you are ready.",
+  "checkInTheBackground": "Check in the background",
+  "checkForUpdatesAtLaunchAndEveryFewHours": "Check for updates at launch and every few hours.",
+  "releaseNotes": "Release notes",
+  "updatesAreSignedAndCheckedAgainstGithubReleases": "Updates are signed and checked against GitHub Releases. Your terminals keep running in herdr-core while Rove restarts.",
+  "thisBuildCannotUpdateItself": "This build cannot update itself. Install a packaged release, or update with the package manager that installed it.",
+  "unavailable": "Unavailable",
+  "updatesUnavailable": "Updates unavailable",
+  "checking": "Checking…",
+  "upToDate": "Up to date",
+  "updateAvailable": "Update available",
+  "downloading": "Downloading…",
+  "readyToRestart": "Ready to restart",
+  "checkFailed": "Check failed",
+  "notCheckedYet": "Not checked yet",
+  "askingGithubReleasesForTheLatestVersion": "Asking GitHub Releases for the latest version.",
+  "roveSIsTheLatestVersion": "Rove {arg1} is the latest version.",
+  "@roveSIsTheLatestVersion": {
+    "placeholders": {
+      "arg1": {
+        "type": "String"
+      }
+    }
+  },
+  "roveSIsAvailable": "Rove {arg1} is available.",
+  "@roveSIsAvailable": {
+    "placeholders": {
+      "arg1": {
+        "type": "String"
+      }
+    }
+  },
+  "downloadingRoveS": "Downloading Rove {arg1}…",
+  "@downloadingRoveS": {
+    "placeholders": {
+      "arg1": {
+        "type": "String"
+      }
+    }
+  },
+  "roveSIsInstalledRestartToFinish": "Rove {arg1} is installed. Restart to finish.",
+  "@roveSIsInstalledRestartToFinish": {
+    "placeholders": {
+      "arg1": {
+        "type": "String"
+      }
+    }
+  },
+  "noReleaseIsPublishedOnThisChannelYet": "No release is published on this channel yet.",
+  "checkForANewerVersionOfRove": "Check for a newer version of Rove.",
+  "noReleaseIsPublishedYet": "No release is published yet",
+  "tryAgainWhenTheNextReleaseIsOutOrSwitchChannels": "Try again when the next release is out, or switch channels in Settings → Updates.",
+  "cannotCheckForUpdates": "Cannot check for updates",
+  "youreUpToDate": "You're up to date",
+  "updateInstalled": "Update installed",
+  "restartRoveToUseVersionS": "Restart Rove to use version {arg1}.",
+  "@restartRoveToUseVersionS": {
+    "placeholders": {
+      "arg1": {
+        "type": "String"
+      }
+    }
+  },
+  "cannotInstallUpdate": "Cannot install update",
+  "installUpdatesAutomatically": "Install updates automatically",
+  "checkForUpdatesInTheBackground": "Check for updates in the background",
+  "stable": "Stable",
+  "update": "Update"
 }

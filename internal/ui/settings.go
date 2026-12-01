@@ -11,6 +11,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"rove/internal/herdr"
+	updater "rove/internal/update"
 )
 
 // settingsEntry is one searchable setting. The search and the sections both
@@ -28,40 +29,44 @@ type settingsEntry struct {
 var (
 	appearanceNames    = []string{"System", "Light", "Dark"}
 	optionAltNames     = []string{"Auto", "Left", "Right", "Off"} // legacy saved values; control hidden until MyGo supports them
-	updateChannelNames = []string{"Stable", "Preview"}            // legacy saved values; controls hidden until an updater exists
+	updateChannelNames = updater.ChannelNames
 )
 
 // settingsSectionNames labels every section, in the nav's order.
 var settingsSectionNames = map[string]string{
 	"look": "Look", "terminal": "Terminal", "machines": "Machines",
-	"alerts": "Alerts", "keys": "Keyboard shortcuts",
+	"alerts": "Alerts", "keys": "Keyboard shortcuts", "updates": "Updates",
 }
 
 // settingsSectionIcons is the icon each section's rows and results carry.
 var settingsSectionIcons = map[string]string{
 	"look": "sun", "terminal": "terminal", "machines": "server",
-	"alerts": "bell", "keys": "command",
+	"alerts": "bell", "keys": "command", "updates": "refresh-cw",
 }
 
 // settingKeywords are what a person might type to find a setting whose name
 // does not contain the word itself.
 var settingKeywords = map[string]string{
-	"Language":         "locale language translation 中文 日本語",
-	"Theme":            "appearance accent colors look",
-	"Appearance":       "theme light dark system mode",
-	"Accent":           "theme color colors highlight",
-	"Interface font":   "font typeface size type",
-	"Terminal font":    "font typeface mono terminal",
-	"Zoom":             "size scale bigger smaller",
-	"Clipboard":        "copy paste",
-	"Minimum contrast": "contrast readability",
-	"Machines":         "ssh host server remote",
-	"Done":             "alert sound notification finish complete",
-	"Needs you":        "alert sound notification approval question",
-	"Play a sound":     "sound audio alert",
-	"Done sound":       "sound audio alert",
-	"Needs you sound":  "sound audio alert",
-	"By agent":         "sound agent override",
+	"Language":                "locale language translation 中文 日本語",
+	"Theme":                   "appearance accent colors look",
+	"Appearance":              "theme light dark system mode",
+	"Accent":                  "theme color colors highlight",
+	"Interface font":          "font typeface size type",
+	"Terminal font":           "font typeface mono terminal",
+	"Zoom":                    "size scale bigger smaller",
+	"Clipboard":               "copy paste",
+	"Minimum contrast":        "contrast readability",
+	"Machines":                "ssh host server remote",
+	"Done":                    "alert sound notification finish complete",
+	"Needs you":               "alert sound notification approval question",
+	"Play a sound":            "sound audio alert",
+	"Done sound":              "sound audio alert",
+	"Needs you sound":         "sound audio alert",
+	"By agent":                "sound agent override",
+	"Version":                 "updates upgrade release",
+	"Update channel":          "updates stable preview beta",
+	"Install automatically":   "updates upgrade automatic install",
+	"Check in the background": "updates upgrade background",
 }
 
 func onOff(on bool) string {
@@ -115,6 +120,11 @@ func (a *App) settingsEntries() []settingsEntry {
 		entry("alerts", "Done sound", "Plays when an agent finishes.", alertSoundLabel(s.DoneSound)),
 		entry("alerts", "Needs you sound", "Plays when an agent asks something.", alertSoundLabel(s.NeedsSound)),
 		entry("alerts", "By agent", "Turn a sound off for one agent without changing the rest.", a.agentSoundSummary()),
+
+		entry("updates", "Version", "The version of Rove running now.", updater.CurrentVersion()),
+		entry("updates", "Update channel", "Stable releases, or development builds as well.", a.tr(pick(updateChannelNames, s.UpdateChannel))),
+		entry("updates", "Install automatically", "Download and install updates as they appear; restart when you are ready.", a.tr(onOff(s.AutoInstall))),
+		entry("updates", "Check in the background", "Check for updates at launch and every few hours.", a.tr(onOff(s.BackgroundCheck))),
 	}
 }
 
@@ -367,19 +377,29 @@ func (a *App) settingsNav(c *ui.Context) {
 		navGroup("Rove")
 		navRow("machines", a.tr("Machines"), "server")
 		navRow("alerts", a.tr("Alerts"), "bell")
+		navRow("updates", a.tr("Updates"), "refresh-cw")
 
 		ui.Spacer(c)
 		ui.Box(c).Height(1).FillWidth().Background(t.Border)
-		ui.Row(c).Height(42).FillWidth().PaddingX(8).Gap(8).AlignItems(ui.Center).Children(func() {
+		footer := ui.Row(c).Height(42).FillWidth().PaddingX(8).Gap(8).AlignItems(ui.Center)
+		footer.Cursor(ui.CursorPointer)
+		footer.Children(func() {
 			a.logo(c, 18)
 			ui.Text(c, "Rove").FontSize(a.fontSize(11.5)).TextColor(t.Muted)
 			ui.Spacer(c)
-			version := mygo.App.Version()
-			if version == "" {
-				version = "dev"
+			version, color := updater.CurrentVersion(), t.Dim
+			if a.updateStatus().HasUpdate() {
+				version, color = version+" · "+a.tr("Update"), t.Accent
 			}
-			ui.Text(c, version).Font(TerminalFont).FontSize(a.fontSize(10.5)).TextColor(t.Dim)
+			ui.Text(c, version).Font(TerminalFont).FontSize(a.fontSize(10.5)).TextColor(color)
 		})
+		if footer.Clicked() {
+			a.settings.Section = "updates"
+			a.settings.KeyAction = ""
+			a.settings.SearchOpen = false
+			a.settings.Search = ""
+			a.Repaint()
+		}
 	})
 }
 
@@ -483,6 +503,8 @@ func (a *App) settingsSection(c *ui.Context) {
 		a.settingsMachines(c)
 	case "alerts":
 		a.settingsAlerts(c)
+	case "updates":
+		a.settingsUpdates(c)
 	default:
 		a.settingsLook(c)
 	}

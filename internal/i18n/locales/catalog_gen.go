@@ -2972,3 +2972,467 @@ func SystemNotificationsRequirePackagedApp() string {
 func (msgs Messages) SystemNotificationsRequirePackagedApp() string {
 	return Catalog.Format(msgs.locale, "systemNotificationsRequirePackagedApp", nil)
 }
+
+// Updates says "Updates"
+// in the language the app shows.
+func Updates() string { return In(i18n.Locale()).Updates() }
+
+// Updates says "Updates"
+// in the language of msgs.
+func (msgs Messages) Updates() string {
+	return Catalog.Format(msgs.locale, "updates", nil)
+}
+
+// KeepRoveCurrentOrCheckForANewerVersion says "Keep Rove current, or check for a newer version."
+// in the language the app shows.
+func KeepRoveCurrentOrCheckForANewerVersion() string {
+	return In(i18n.Locale()).KeepRoveCurrentOrCheckForANewerVersion()
+}
+
+// KeepRoveCurrentOrCheckForANewerVersion says "Keep Rove current, or check for a newer version."
+// in the language of msgs.
+func (msgs Messages) KeepRoveCurrentOrCheckForANewerVersion() string {
+	return Catalog.Format(msgs.locale, "keepRoveCurrentOrCheckForANewerVersion", nil)
+}
+
+// Version says "Version"
+// in the language the app shows.
+func Version() string { return In(i18n.Locale()).Version() }
+
+// Version says "Version"
+// in the language of msgs.
+func (msgs Messages) Version() string {
+	return Catalog.Format(msgs.locale, "version", nil)
+}
+
+// TheVersionOfRoveRunningNow says "The version of Rove running now."
+// in the language the app shows.
+func TheVersionOfRoveRunningNow() string { return In(i18n.Locale()).TheVersionOfRoveRunningNow() }
+
+// TheVersionOfRoveRunningNow says "The version of Rove running now."
+// in the language of msgs.
+func (msgs Messages) TheVersionOfRoveRunningNow() string {
+	return Catalog.Format(msgs.locale, "theVersionOfRoveRunningNow", nil)
+}
+
+// Status says "Status"
+// in the language the app shows.
+func Status() string { return In(i18n.Locale()).Status() }
+
+// Status says "Status"
+// in the language of msgs.
+func (msgs Messages) Status() string {
+	return Catalog.Format(msgs.locale, "status", nil)
+}
+
+// CheckForUpdates says "Check for updates"
+// in the language the app shows.
+func CheckForUpdates() string { return In(i18n.Locale()).CheckForUpdates() }
+
+// CheckForUpdates says "Check for updates"
+// in the language of msgs.
+func (msgs Messages) CheckForUpdates() string {
+	return Catalog.Format(msgs.locale, "checkForUpdates", nil)
+}
+
+// InstallUpdate says "Install update"
+// in the language the app shows.
+func InstallUpdate() string { return In(i18n.Locale()).InstallUpdate() }
+
+// InstallUpdate says "Install update"
+// in the language of msgs.
+func (msgs Messages) InstallUpdate() string {
+	return Catalog.Format(msgs.locale, "installUpdate", nil)
+}
+
+// RestartNow says "Restart now"
+// in the language the app shows.
+func RestartNow() string { return In(i18n.Locale()).RestartNow() }
+
+// RestartNow says "Restart now"
+// in the language of msgs.
+func (msgs Messages) RestartNow() string {
+	return Catalog.Format(msgs.locale, "restartNow", nil)
+}
+
+// UpdateChannel says "Update channel"
+// in the language the app shows.
+func UpdateChannel() string { return In(i18n.Locale()).UpdateChannel() }
+
+// UpdateChannel says "Update channel"
+// in the language of msgs.
+func (msgs Messages) UpdateChannel() string {
+	return Catalog.Format(msgs.locale, "updateChannel", nil)
+}
+
+// StableReleasesOrDevelopmentBuildsAsWell says "Stable releases, or development builds as well."
+// in the language the app shows.
+func StableReleasesOrDevelopmentBuildsAsWell() string {
+	return In(i18n.Locale()).StableReleasesOrDevelopmentBuildsAsWell()
+}
+
+// StableReleasesOrDevelopmentBuildsAsWell says "Stable releases, or development builds as well."
+// in the language of msgs.
+func (msgs Messages) StableReleasesOrDevelopmentBuildsAsWell() string {
+	return Catalog.Format(msgs.locale, "stableReleasesOrDevelopmentBuildsAsWell", nil)
+}
+
+// InstallAutomatically says "Install automatically"
+// in the language the app shows.
+func InstallAutomatically() string { return In(i18n.Locale()).InstallAutomatically() }
+
+// InstallAutomatically says "Install automatically"
+// in the language of msgs.
+func (msgs Messages) InstallAutomatically() string {
+	return Catalog.Format(msgs.locale, "installAutomatically", nil)
+}
+
+// DownloadAndInstallUpdatesAsTheyAppearRestartWhenYouAreReady says "Download and install updates as they appear; restart when you are ready."
+// in the language the app shows.
+func DownloadAndInstallUpdatesAsTheyAppearRestartWhenYouAreReady() string {
+	return In(i18n.Locale()).DownloadAndInstallUpdatesAsTheyAppearRestartWhenYouAreReady()
+}
+
+// DownloadAndInstallUpdatesAsTheyAppearRestartWhenYouAreReady says "Download and install updates as they appear; restart when you are ready."
+// in the language of msgs.
+func (msgs Messages) DownloadAndInstallUpdatesAsTheyAppearRestartWhenYouAreReady() string {
+	return Catalog.Format(msgs.locale, "downloadAndInstallUpdatesAsTheyAppearRestartWhenYouAreReady", nil)
+}
+
+// CheckInTheBackground says "Check in the background"
+// in the language the app shows.
+func CheckInTheBackground() string { return In(i18n.Locale()).CheckInTheBackground() }
+
+// CheckInTheBackground says "Check in the background"
+// in the language of msgs.
+func (msgs Messages) CheckInTheBackground() string {
+	return Catalog.Format(msgs.locale, "checkInTheBackground", nil)
+}
+
+// CheckForUpdatesAtLaunchAndEveryFewHours says "Check for updates at launch and every few hours."
+// in the language the app shows.
+func CheckForUpdatesAtLaunchAndEveryFewHours() string {
+	return In(i18n.Locale()).CheckForUpdatesAtLaunchAndEveryFewHours()
+}
+
+// CheckForUpdatesAtLaunchAndEveryFewHours says "Check for updates at launch and every few hours."
+// in the language of msgs.
+func (msgs Messages) CheckForUpdatesAtLaunchAndEveryFewHours() string {
+	return Catalog.Format(msgs.locale, "checkForUpdatesAtLaunchAndEveryFewHours", nil)
+}
+
+// ReleaseNotes says "Release notes"
+// in the language the app shows.
+func ReleaseNotes() string { return In(i18n.Locale()).ReleaseNotes() }
+
+// ReleaseNotes says "Release notes"
+// in the language of msgs.
+func (msgs Messages) ReleaseNotes() string {
+	return Catalog.Format(msgs.locale, "releaseNotes", nil)
+}
+
+// UpdatesAreSignedAndCheckedAgainstGithubReleases says "Updates are signed and checked against GitHub Releases. Your terminals keep running in herdr-core while Rove restarts."
+// in the language the app shows.
+func UpdatesAreSignedAndCheckedAgainstGithubReleases() string {
+	return In(i18n.Locale()).UpdatesAreSignedAndCheckedAgainstGithubReleases()
+}
+
+// UpdatesAreSignedAndCheckedAgainstGithubReleases says "Updates are signed and checked against GitHub Releases. Your terminals keep running in herdr-core while Rove restarts."
+// in the language of msgs.
+func (msgs Messages) UpdatesAreSignedAndCheckedAgainstGithubReleases() string {
+	return Catalog.Format(msgs.locale, "updatesAreSignedAndCheckedAgainstGithubReleases", nil)
+}
+
+// ThisBuildCannotUpdateItself says "This build cannot update itself. Install a packaged release, or update with the package manager that installed it."
+// in the language the app shows.
+func ThisBuildCannotUpdateItself() string { return In(i18n.Locale()).ThisBuildCannotUpdateItself() }
+
+// ThisBuildCannotUpdateItself says "This build cannot update itself. Install a packaged release, or update with the package manager that installed it."
+// in the language of msgs.
+func (msgs Messages) ThisBuildCannotUpdateItself() string {
+	return Catalog.Format(msgs.locale, "thisBuildCannotUpdateItself", nil)
+}
+
+// Unavailable says "Unavailable"
+// in the language the app shows.
+func Unavailable() string { return In(i18n.Locale()).Unavailable() }
+
+// Unavailable says "Unavailable"
+// in the language of msgs.
+func (msgs Messages) Unavailable() string {
+	return Catalog.Format(msgs.locale, "unavailable", nil)
+}
+
+// UpdatesUnavailable says "Updates unavailable"
+// in the language the app shows.
+func UpdatesUnavailable() string { return In(i18n.Locale()).UpdatesUnavailable() }
+
+// UpdatesUnavailable says "Updates unavailable"
+// in the language of msgs.
+func (msgs Messages) UpdatesUnavailable() string {
+	return Catalog.Format(msgs.locale, "updatesUnavailable", nil)
+}
+
+// Checking says "Checking…"
+// in the language the app shows.
+func Checking() string { return In(i18n.Locale()).Checking() }
+
+// Checking says "Checking…"
+// in the language of msgs.
+func (msgs Messages) Checking() string {
+	return Catalog.Format(msgs.locale, "checking", nil)
+}
+
+// UpToDate says "Up to date"
+// in the language the app shows.
+func UpToDate() string { return In(i18n.Locale()).UpToDate() }
+
+// UpToDate says "Up to date"
+// in the language of msgs.
+func (msgs Messages) UpToDate() string {
+	return Catalog.Format(msgs.locale, "upToDate", nil)
+}
+
+// UpdateAvailable says "Update available"
+// in the language the app shows.
+func UpdateAvailable() string { return In(i18n.Locale()).UpdateAvailable() }
+
+// UpdateAvailable says "Update available"
+// in the language of msgs.
+func (msgs Messages) UpdateAvailable() string {
+	return Catalog.Format(msgs.locale, "updateAvailable", nil)
+}
+
+// Downloading says "Downloading…"
+// in the language the app shows.
+func Downloading() string { return In(i18n.Locale()).Downloading() }
+
+// Downloading says "Downloading…"
+// in the language of msgs.
+func (msgs Messages) Downloading() string {
+	return Catalog.Format(msgs.locale, "downloading", nil)
+}
+
+// ReadyToRestart says "Ready to restart"
+// in the language the app shows.
+func ReadyToRestart() string { return In(i18n.Locale()).ReadyToRestart() }
+
+// ReadyToRestart says "Ready to restart"
+// in the language of msgs.
+func (msgs Messages) ReadyToRestart() string {
+	return Catalog.Format(msgs.locale, "readyToRestart", nil)
+}
+
+// CheckFailed says "Check failed"
+// in the language the app shows.
+func CheckFailed() string { return In(i18n.Locale()).CheckFailed() }
+
+// CheckFailed says "Check failed"
+// in the language of msgs.
+func (msgs Messages) CheckFailed() string {
+	return Catalog.Format(msgs.locale, "checkFailed", nil)
+}
+
+// NotCheckedYet says "Not checked yet"
+// in the language the app shows.
+func NotCheckedYet() string { return In(i18n.Locale()).NotCheckedYet() }
+
+// NotCheckedYet says "Not checked yet"
+// in the language of msgs.
+func (msgs Messages) NotCheckedYet() string {
+	return Catalog.Format(msgs.locale, "notCheckedYet", nil)
+}
+
+// AskingGithubReleasesForTheLatestVersion says "Asking GitHub Releases for the latest version."
+// in the language the app shows.
+func AskingGithubReleasesForTheLatestVersion() string {
+	return In(i18n.Locale()).AskingGithubReleasesForTheLatestVersion()
+}
+
+// AskingGithubReleasesForTheLatestVersion says "Asking GitHub Releases for the latest version."
+// in the language of msgs.
+func (msgs Messages) AskingGithubReleasesForTheLatestVersion() string {
+	return Catalog.Format(msgs.locale, "askingGithubReleasesForTheLatestVersion", nil)
+}
+
+// RoveSIsTheLatestVersion says "Rove {arg1} is the latest version."
+// in the language the app shows.
+func RoveSIsTheLatestVersion(arg1 string) string {
+	return In(i18n.Locale()).RoveSIsTheLatestVersion(arg1)
+}
+
+// RoveSIsTheLatestVersion says "Rove {arg1} is the latest version."
+// in the language of msgs.
+func (msgs Messages) RoveSIsTheLatestVersion(arg1 string) string {
+	return Catalog.Format(msgs.locale, "roveSIsTheLatestVersion", map[string]any{"arg1": arg1})
+}
+
+// RoveSIsAvailable says "Rove {arg1} is available."
+// in the language the app shows.
+func RoveSIsAvailable(arg1 string) string { return In(i18n.Locale()).RoveSIsAvailable(arg1) }
+
+// RoveSIsAvailable says "Rove {arg1} is available."
+// in the language of msgs.
+func (msgs Messages) RoveSIsAvailable(arg1 string) string {
+	return Catalog.Format(msgs.locale, "roveSIsAvailable", map[string]any{"arg1": arg1})
+}
+
+// DownloadingRoveS says "Downloading Rove {arg1}…"
+// in the language the app shows.
+func DownloadingRoveS(arg1 string) string { return In(i18n.Locale()).DownloadingRoveS(arg1) }
+
+// DownloadingRoveS says "Downloading Rove {arg1}…"
+// in the language of msgs.
+func (msgs Messages) DownloadingRoveS(arg1 string) string {
+	return Catalog.Format(msgs.locale, "downloadingRoveS", map[string]any{"arg1": arg1})
+}
+
+// RoveSIsInstalledRestartToFinish says "Rove {arg1} is installed. Restart to finish."
+// in the language the app shows.
+func RoveSIsInstalledRestartToFinish(arg1 string) string {
+	return In(i18n.Locale()).RoveSIsInstalledRestartToFinish(arg1)
+}
+
+// RoveSIsInstalledRestartToFinish says "Rove {arg1} is installed. Restart to finish."
+// in the language of msgs.
+func (msgs Messages) RoveSIsInstalledRestartToFinish(arg1 string) string {
+	return Catalog.Format(msgs.locale, "roveSIsInstalledRestartToFinish", map[string]any{"arg1": arg1})
+}
+
+// NoReleaseIsPublishedOnThisChannelYet says "No release is published on this channel yet."
+// in the language the app shows.
+func NoReleaseIsPublishedOnThisChannelYet() string {
+	return In(i18n.Locale()).NoReleaseIsPublishedOnThisChannelYet()
+}
+
+// NoReleaseIsPublishedOnThisChannelYet says "No release is published on this channel yet."
+// in the language of msgs.
+func (msgs Messages) NoReleaseIsPublishedOnThisChannelYet() string {
+	return Catalog.Format(msgs.locale, "noReleaseIsPublishedOnThisChannelYet", nil)
+}
+
+// CheckForANewerVersionOfRove says "Check for a newer version of Rove."
+// in the language the app shows.
+func CheckForANewerVersionOfRove() string { return In(i18n.Locale()).CheckForANewerVersionOfRove() }
+
+// CheckForANewerVersionOfRove says "Check for a newer version of Rove."
+// in the language of msgs.
+func (msgs Messages) CheckForANewerVersionOfRove() string {
+	return Catalog.Format(msgs.locale, "checkForANewerVersionOfRove", nil)
+}
+
+// NoReleaseIsPublishedYet says "No release is published yet"
+// in the language the app shows.
+func NoReleaseIsPublishedYet() string { return In(i18n.Locale()).NoReleaseIsPublishedYet() }
+
+// NoReleaseIsPublishedYet says "No release is published yet"
+// in the language of msgs.
+func (msgs Messages) NoReleaseIsPublishedYet() string {
+	return Catalog.Format(msgs.locale, "noReleaseIsPublishedYet", nil)
+}
+
+// TryAgainWhenTheNextReleaseIsOutOrSwitchChannels says "Try again when the next release is out, or switch channels in Settings → Updates."
+// in the language the app shows.
+func TryAgainWhenTheNextReleaseIsOutOrSwitchChannels() string {
+	return In(i18n.Locale()).TryAgainWhenTheNextReleaseIsOutOrSwitchChannels()
+}
+
+// TryAgainWhenTheNextReleaseIsOutOrSwitchChannels says "Try again when the next release is out, or switch channels in Settings → Updates."
+// in the language of msgs.
+func (msgs Messages) TryAgainWhenTheNextReleaseIsOutOrSwitchChannels() string {
+	return Catalog.Format(msgs.locale, "tryAgainWhenTheNextReleaseIsOutOrSwitchChannels", nil)
+}
+
+// CannotCheckForUpdates says "Cannot check for updates"
+// in the language the app shows.
+func CannotCheckForUpdates() string { return In(i18n.Locale()).CannotCheckForUpdates() }
+
+// CannotCheckForUpdates says "Cannot check for updates"
+// in the language of msgs.
+func (msgs Messages) CannotCheckForUpdates() string {
+	return Catalog.Format(msgs.locale, "cannotCheckForUpdates", nil)
+}
+
+// YoureUpToDate says "You're up to date"
+// in the language the app shows.
+func YoureUpToDate() string { return In(i18n.Locale()).YoureUpToDate() }
+
+// YoureUpToDate says "You're up to date"
+// in the language of msgs.
+func (msgs Messages) YoureUpToDate() string {
+	return Catalog.Format(msgs.locale, "youreUpToDate", nil)
+}
+
+// UpdateInstalled says "Update installed"
+// in the language the app shows.
+func UpdateInstalled() string { return In(i18n.Locale()).UpdateInstalled() }
+
+// UpdateInstalled says "Update installed"
+// in the language of msgs.
+func (msgs Messages) UpdateInstalled() string {
+	return Catalog.Format(msgs.locale, "updateInstalled", nil)
+}
+
+// RestartRoveToUseVersionS says "Restart Rove to use version {arg1}."
+// in the language the app shows.
+func RestartRoveToUseVersionS(arg1 string) string {
+	return In(i18n.Locale()).RestartRoveToUseVersionS(arg1)
+}
+
+// RestartRoveToUseVersionS says "Restart Rove to use version {arg1}."
+// in the language of msgs.
+func (msgs Messages) RestartRoveToUseVersionS(arg1 string) string {
+	return Catalog.Format(msgs.locale, "restartRoveToUseVersionS", map[string]any{"arg1": arg1})
+}
+
+// CannotInstallUpdate says "Cannot install update"
+// in the language the app shows.
+func CannotInstallUpdate() string { return In(i18n.Locale()).CannotInstallUpdate() }
+
+// CannotInstallUpdate says "Cannot install update"
+// in the language of msgs.
+func (msgs Messages) CannotInstallUpdate() string {
+	return Catalog.Format(msgs.locale, "cannotInstallUpdate", nil)
+}
+
+// InstallUpdatesAutomatically says "Install updates automatically"
+// in the language the app shows.
+func InstallUpdatesAutomatically() string { return In(i18n.Locale()).InstallUpdatesAutomatically() }
+
+// InstallUpdatesAutomatically says "Install updates automatically"
+// in the language of msgs.
+func (msgs Messages) InstallUpdatesAutomatically() string {
+	return Catalog.Format(msgs.locale, "installUpdatesAutomatically", nil)
+}
+
+// CheckForUpdatesInTheBackground says "Check for updates in the background"
+// in the language the app shows.
+func CheckForUpdatesInTheBackground() string {
+	return In(i18n.Locale()).CheckForUpdatesInTheBackground()
+}
+
+// CheckForUpdatesInTheBackground says "Check for updates in the background"
+// in the language of msgs.
+func (msgs Messages) CheckForUpdatesInTheBackground() string {
+	return Catalog.Format(msgs.locale, "checkForUpdatesInTheBackground", nil)
+}
+
+// Stable says "Stable"
+// in the language the app shows.
+func Stable() string { return In(i18n.Locale()).Stable() }
+
+// Stable says "Stable"
+// in the language of msgs.
+func (msgs Messages) Stable() string {
+	return Catalog.Format(msgs.locale, "stable", nil)
+}
+
+// Update says "Update"
+// in the language the app shows.
+func Update() string { return In(i18n.Locale()).Update() }
+
+// Update says "Update"
+// in the language of msgs.
+func (msgs Messages) Update() string {
+	return Catalog.Format(msgs.locale, "update", nil)
+}
