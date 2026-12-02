@@ -966,6 +966,89 @@ func (s *Session) pollForever() {
 // Places returns the spaces and their tabs, as the views show them.
 func (s *Session) Places() []*Space { return s.spacesLocked() }
 
+// SpacePrograms returns the program each space runs, by space id: its shown
+// tab's focused terminal, else a live terminal in that tab, else any terminal
+// it has. A tab with no terminal at all is left out.
+func (s *Session) SpacePrograms() map[string]ProgramInfo {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := make(map[string]ProgramInfo, len(s.spaces))
+	for _, sp := range s.spaces {
+		if p, ok := s.spaceProgramLocked(sp); ok {
+			out[sp.ID] = p
+		}
+	}
+	return out
+}
+
+func (s *Session) spaceProgramLocked(sp *Space) (ProgramInfo, bool) {
+	shown := s.activeTab[sp.ID]
+	for _, t := range sp.Tabs {
+		if t.ID != shown {
+			continue
+		}
+		if term := s.tabProgramTerminalLocked(t); term != nil {
+			return Program(term), true
+		}
+		break
+	}
+	for _, t := range sp.Tabs {
+		if term := s.tabProgramTerminalLocked(t); term != nil {
+			return Program(term), true
+		}
+	}
+	return ProgramInfo{}, false
+}
+
+// tabProgramTerminalLocked picks the terminal that tells what a tab runs:
+// the focused pane, else a live foreground app, else a live shell, else any
+// terminal the tab holds.
+func (s *Session) tabProgramTerminalLocked(t *Tab) *Terminal {
+	if t == nil || t.Root == nil {
+		return nil
+	}
+	blocks := t.Root.blocks()
+	if v := s.tabs[t.ID]; v != nil && v.focused != "" {
+		for _, b := range blocks {
+			if b.ID == v.focused {
+				if term := s.paneTerminalLocked(b); term != nil {
+					return term
+				}
+			}
+		}
+	}
+	var shell *Terminal
+	for _, b := range blocks {
+		term := s.paneTerminalLocked(b)
+		if term == nil || term.State != "live" {
+			continue
+		}
+		if term.Foreground != nil && !inList(shellNames, base(term.Foreground.Name)) {
+			return term
+		}
+		if shell == nil {
+			shell = term
+		}
+	}
+	if shell != nil {
+		return shell
+	}
+	for _, b := range blocks {
+		if term := s.paneTerminalLocked(b); term != nil {
+			return term
+		}
+	}
+	return nil
+}
+
+func (s *Session) paneTerminalLocked(b *Node) *Terminal {
+	addr := b.terminal()
+	if shown := s.query[b.ID]; shown != "" {
+		addr = shown
+	}
+	return s.terminals[addr]
+}
+
 func (s *Session) spacesLocked() []*Space {
 	s.mu.Lock()
 	defer s.mu.Unlock()

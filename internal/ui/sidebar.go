@@ -16,7 +16,7 @@ var spaceColors = []string{"ansi6", "ansi3", "ansi4", "ansi5", "ansi2", "ansi1"}
 // spaces draws the Spaces list of the sidebar.
 func (a *App) spaces(c *ui.Context) {
 	t := a.T
-	statuses := a.spaceStatuses()
+	states := a.spaceStates()
 	ui.Column(c).Fill().Background(t.Chrome).Children(func() {
 		header := ui.Row(c).Height(31).FillWidth().Padding(0, 10, 0, 16).AlignItems(ui.Center).Justify(ui.SpaceBetween)
 		header.Children(func() {
@@ -28,7 +28,7 @@ func (a *App) spaces(c *ui.Context) {
 		viewport.TrackScroll(scroll)
 		layout := sideReorder{}
 		viewport.Children(func() {
-			layout = a.spaceItems(c, a.S.Places(), a.S.Machines(), statuses)
+			layout = a.spaceItems(c, a.S.Places(), a.S.Machines(), states)
 		})
 		if d, to := layout.update(c, viewport, scroll); to > 0 {
 			switch d.Kind {
@@ -42,7 +42,7 @@ func (a *App) spaces(c *ui.Context) {
 }
 
 // spaceItems draws the canonical order; sideReorder moves only its visuals.
-func (a *App) spaceItems(c *ui.Context, places []*herdr.Space, machines []*herdr.Machine, statuses map[string]string) sideReorder {
+func (a *App) spaceItems(c *ui.Context, places []*herdr.Space, machines []*herdr.Machine, states map[string]spaceState) sideReorder {
 	layout := sideReorder{}
 	ui.Column(c).FillWidth().Gap(sideRowGap).Children(func() {
 		if len(places) == 0 && len(machines) == 0 {
@@ -55,7 +55,7 @@ func (a *App) spaceItems(c *ui.Context, places []*herdr.Space, machines []*herdr
 			list := sideList{}
 			for _, sp := range places {
 				var rowHandle ui.Handle
-				a.spaceRow(c, sp, places, statuses).Bind(&rowHandle)
+				a.spaceRow(c, sp, places, states).Bind(&rowHandle)
 				list.add(rowHandle, rowHandle, sideDrag{Kind: "space", ID: sp.ID, From: herdr.SpaceMachine(sp)}, sp.Index, sideRowHeight)
 			}
 			layout.spaces = append(layout.spaces, list)
@@ -66,7 +66,7 @@ func (a *App) spaceItems(c *ui.Context, places []*herdr.Space, machines []*herdr
 			names = append(names, m.Name)
 		}
 		for i, name := range names {
-			group := a.machineGroup(c, name, places, machines, statuses)
+			group := a.machineGroup(c, name, places, machines, states)
 			group.spaces.top = layout.groups.nextY
 			layout.groups.add(group.element, group.head, sideDrag{Kind: "machine", ID: name}, i, group.height)
 			if len(group.spaces.rows) > 0 {
@@ -77,12 +77,27 @@ func (a *App) spaceItems(c *ui.Context, places []*herdr.Space, machines []*herdr
 	return layout
 }
 
-// spaceStatuses names the most urgent agent of each space, by space id.
-func (a *App) spaceStatuses() map[string]string {
-	out := map[string]string{}
+// spaceState is what a space row wears: its most urgent agent's status, and
+// the program whose tile it shows.
+type spaceState struct {
+	status  string
+	program herdr.ProgramInfo
+}
+
+// spaceStates names each space's most urgent status and the program its row
+// shows: the status agent's program, else the program in its terminal.
+func (a *App) spaceStates() map[string]spaceState {
+	out := map[string]spaceState{}
 	for _, ag := range a.S.Agents() {
 		if _, ok := out[ag.Space]; !ok {
-			out[ag.Space] = ag.Status
+			out[ag.Space] = spaceState{status: ag.Status, program: ag.Program}
+		}
+	}
+	for id, program := range a.S.SpacePrograms() {
+		state := out[id]
+		if state.program.Icon == "" {
+			state.program = program
+			out[id] = state
 		}
 	}
 	return out
@@ -98,9 +113,10 @@ type sideDrag struct {
 
 // spaceRow is one space: its avatar, name, status dot and the unusual git
 // after it.
-func (a *App) spaceRow(c *ui.Context, sp *herdr.Space, places []*herdr.Space, statuses map[string]string) ui.Element {
+func (a *App) spaceRow(c *ui.Context, sp *herdr.Space, places []*herdr.Space, states map[string]spaceState) ui.Element {
 	t := a.T
 	spaceName := a.S.SpaceName(sp)
+	state := states[sp.ID]
 	row := ui.Row(c).Key(sideDrag{Kind: "space", ID: sp.ID}).Height(sideRowHeight).FillWidth().PaddingX(8).Radius(8).AlignItems(ui.Center)
 	if sp.Active {
 		row.Background(t.Selected)
@@ -111,20 +127,17 @@ func (a *App) spaceRow(c *ui.Context, sp *herdr.Space, places []*herdr.Space, st
 	row.Children(func() {
 		ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
 			name := spaceName
-			mark := a.spaceMarkFor(sp, places)
-			ui.Box(c).Size(14, 14).Radius(4).Background(mark).Center().Children(func() {
-				letter := "?"
-				if r := []rune(name); len(r) > 0 {
-					letter = strings.ToUpper(string(r[0]))
-				}
-				ui.Text(c, letter).FontSize(a.fontSize(8.5)).FontWeight(700).TextColor(ui.RGB(255, 255, 255))
-			})
+			if state.program.Icon != "" {
+				a.programTile(c, state.program, 26, 22)
+			} else {
+				a.spaceTile(c, name, a.spaceMarkFor(sp, places), 26, 22)
+			}
 			// SingleLine keeps a long name on its row's height: it ends in
 			// an ellipsis rather than wrapping the row into two.
 			ui.Text(c, name).FontSize(a.fontSize(12.5)).TextColor(t.Foreground).MaxWidth(110).
 				SingleLine().Shrink(1).MinWidth(0)
-			if status := statuses[sp.ID]; status != "" {
-				ui.Box(c).Size(6, 6).Radius(3).Background(t.Status(status))
+			if state.status != "" {
+				ui.Box(c).Size(6, 6).Radius(3).Background(t.Status(state.status))
 			}
 			ui.Spacer(c)
 			if tail := a.gitTail(sp, name); tail != "" {
@@ -152,6 +165,23 @@ func (a *App) spaceRow(c *ui.Context, sp *herdr.Space, places []*herdr.Space, st
 		})
 	}
 	return row
+}
+
+// spaceTile is a space's fallback avatar: its initial on the colored tile
+// the spaces list uses when no agent program identifies the space.
+func (a *App) spaceTile(c *ui.Context, name string, mark ui.Color, width, height float32) {
+	t := a.T
+	tile := ui.Box(c).Size(width, height).Radius(height * 0.28).Background(mark).Center()
+	if t != nil {
+		tile.Border(1, t.Border)
+	}
+	tile.Children(func() {
+		letter := "?"
+		if r := []rune(name); len(r) > 0 {
+			letter = strings.ToUpper(string(r[0]))
+		}
+		ui.Text(c, letter).FontSize(a.fontSize(height * 0.48)).FontWeight(700).TextColor(ui.RGB(255, 255, 255))
+	})
 }
 
 // gitChip is a space's unusual git as one compact chip.
@@ -737,7 +767,7 @@ func (a *App) subAgentRow(c *ui.Context, sub subRow) {
 			})
 		}
 		ui.Box(c).Width(8)
-		a.programIcon(c, herdr.Program(term), 14, t.Foreground)
+		a.programTile(c, herdr.Program(term), 22, 18)
 		ui.Box(c).Width(8)
 		ui.Text(c, terminalName(term, term.Address)).FontSize(a.fontSize(12.5)).TextColor(t.Muted).Grow(1).MinWidth(0).SingleLine()
 		a.agentStatus(c, subWord(term.Word()))
@@ -754,7 +784,7 @@ func (a *App) subAgentRow(c *ui.Context, sub subRow) {
 func (a *App) agentRow(c *ui.Context, ag *herdr.Agent, project string) {
 	t := a.T
 	twoLines := a.settings.AgentsGrouping != agentsByProject
-	row := ui.Column(c).FillWidth().Radius(8)
+	row := ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Radius(8)
 	if twoLines {
 		row.Height(44).Padding(2, 8, 2, 8)
 	} else {
@@ -767,30 +797,19 @@ func (a *App) agentRow(c *ui.Context, ag *herdr.Agent, project string) {
 	}
 	row.Cursor(ui.CursorPointer)
 	row.Children(func() {
-		top := ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center)
-		if twoLines {
-			top.Height(22)
-		} else {
-			top.Height(26)
+		a.programTile(c, ag.Program, 26, 22)
+		name := ag.Title
+		if name == "" {
+			name = ag.SpaceName
+			if !strings.HasPrefix(ag.TabName, ag.SpaceName) && ag.TabName != "" && ag.TabName != "1" {
+				name += " · " + ag.TabName
+			}
 		}
-		top.Children(func() {
-			a.programIcon(c, ag.Program, 14, t.Foreground)
-			name := ag.Title
-			if name == "" {
-				name = ag.SpaceName
-				if !strings.HasPrefix(ag.TabName, ag.SpaceName) && ag.TabName != "" && ag.TabName != "1" {
-					name += " · " + ag.TabName
-				}
-			}
-			color := t.Foreground
-			if ag.Status == "idle" && !ag.Focused {
-				color = t.Muted
-			}
-			ui.Text(c, name).FontSize(a.fontSize(12.5)).TextColor(color).Grow(1).MinWidth(0).SingleLine()
-			// A project header already identifies the machine for all its agents.
-			if !twoLines && ag.Machine != "" {
-				a.machineChip(c, ag.Machine)
-			}
+		color := t.Foreground
+		if ag.Status == "idle" && !ag.Focused {
+			color = t.Muted
+		}
+		status := func() {
 			// A mark a person made stands in place of the status: the check
 			// both reads as done and takes the mark back.
 			if ag.Marked || row.Hovered() && ag.Status != "done" {
@@ -799,23 +818,36 @@ func (a *App) agentRow(c *ui.Context, ag *herdr.Agent, project string) {
 			if !ag.Marked {
 				a.agentStatus(c, ag.Status)
 			}
-		})
-		if !twoLines {
+		}
+		if twoLines {
+			ui.Column(c).Grow(1).MinWidth(0).Children(func() {
+				top := ui.Row(c).Height(22).FillWidth().Gap(8).AlignItems(ui.Center)
+				top.Children(func() {
+					ui.Text(c, name).FontSize(a.fontSize(12.5)).TextColor(color).Grow(1).MinWidth(0).SingleLine()
+					status()
+				})
+				bottom := ui.Row(c).Height(18).FillWidth().Gap(8).AlignItems(ui.Center)
+				bottom.Children(func() {
+					label := project
+					if label == "" {
+						label = a.tr("Unknown project")
+					}
+					ui.Text(c, label).FontSize(a.fontSize(10.5)).TextColor(t.Muted).Grow(1).MinWidth(0).SingleLine()
+					// The same chip the project headers use, so a remote agent
+					// reads like a remote project.
+					if ag.Machine != "" {
+						a.machineChip(c, ag.Machine)
+					}
+				})
+			})
 			return
 		}
-		bottom := ui.Row(c).Height(18).FillWidth().PaddingStart(22).Gap(8).AlignItems(ui.Center)
-		bottom.Children(func() {
-			label := project
-			if label == "" {
-				label = a.tr("Unknown project")
-			}
-			ui.Text(c, label).FontSize(a.fontSize(10.5)).TextColor(t.Muted).Grow(1).MinWidth(0).SingleLine()
-			// The same chip the project headers use, so a remote agent reads
-			// like a remote project.
-			if ag.Machine != "" {
-				a.machineChip(c, ag.Machine)
-			}
-		})
+		ui.Text(c, name).FontSize(a.fontSize(12.5)).TextColor(color).Grow(1).MinWidth(0).SingleLine()
+		// A project header already identifies the machine for all its agents.
+		if ag.Machine != "" {
+			a.machineChip(c, ag.Machine)
+		}
+		status()
 	})
 	if row.Clicked() {
 		a.S.FocusPane(ag.Pane)
@@ -983,7 +1015,7 @@ func markColor(name string) string {
 
 // machineGroup draws one machine's spaces under its header, once a second
 // machine is known.
-func (a *App) machineGroup(c *ui.Context, name string, places []*herdr.Space, machines []*herdr.Machine, statuses map[string]string) sideGroup {
+func (a *App) machineGroup(c *ui.Context, name string, places []*herdr.Space, machines []*herdr.Machine, states map[string]spaceState) sideGroup {
 	t := a.T
 	var mine []*herdr.Space
 	for _, sp := range places {
@@ -1103,7 +1135,7 @@ func (a *App) machineGroup(c *ui.Context, name string, places []*herdr.Space, ma
 		}
 		for _, sp := range mine {
 			var rowHandle ui.Handle
-			a.spaceRow(c, sp, places, statuses).Bind(&rowHandle)
+			a.spaceRow(c, sp, places, states).Bind(&rowHandle)
 			group.spaces.add(rowHandle, rowHandle, sideDrag{Kind: "space", ID: sp.ID, From: name}, sp.Index, sideRowHeight)
 			group.height += sideRowGap + sideRowHeight
 		}

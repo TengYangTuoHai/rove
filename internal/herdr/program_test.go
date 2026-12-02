@@ -32,6 +32,48 @@ func TestProgramFindsDeepSeek(t *testing.T) {
 	}
 }
 
+// A space shows what its terminal runs, even when that program is not an
+// agent: a shell is the terminal glyph and node is the Node logo.
+func TestSpaceProgramsFollowTheTerminal(t *testing.T) {
+	cases := []struct {
+		name, record, key, icon string
+	}{
+		{"bash", `{"address":"t1","state":"live","argv":["/bin/bash","-l"],"foreground":{"name":"bash","argv":["bash","-l"]}}`, "shell", "shell"},
+		{"node", `{"address":"t1","state":"live","argv":["/bin/bash","-l"],"foreground":{"name":"node","argv":["node","server.js"]}}`, "node", "node"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			s := sessionWithOnePane(tc.record)
+			got, ok := s.SpacePrograms()["sp1"]
+			if !ok || got.Key != tc.key || got.Icon != tc.icon {
+				t.Fatalf("space program = %+v, want %s/%s", got, tc.key, tc.icon)
+			}
+		})
+	}
+}
+
+func TestSpaceProgramsPreferTheShownTab(t *testing.T) {
+	pane := func(id, term string) *Node {
+		return &Node{ID: id, Type: "block", Content: &NodeContent{Terminal: term}}
+	}
+	s := &Session{
+		spaces: []*Space{{ID: "sp1", Tabs: []*Tab{
+			{ID: "tb1", Root: &Node{ID: "tb1", Type: "row", Children: []*Node{pane("p1", "t1")}}},
+			{ID: "tb2", Root: &Node{ID: "tb2", Type: "row", Children: []*Node{pane("p2", "t2")}}},
+		}}},
+		terminals: map[string]*Terminal{
+			"t1": {Address: "t1", State: "live", Foreground: &Foreground{Name: "bash", Argv: []string{"bash", "-l"}}},
+			"t2": {Address: "t2", State: "live", Foreground: &Foreground{Name: "node", Argv: []string{"node", "server.js"}}},
+		},
+		tabs:      map[string]*tabView{"tb1": {focused: "p1"}, "tb2": {focused: "p2"}},
+		activeTab: map[string]string{"sp1": "tb2"},
+		query:     map[string]string{},
+	}
+	if got := s.SpacePrograms()["sp1"]; got.Key != "node" {
+		t.Fatalf("space program = %+v, want the shown tab's node", got)
+	}
+}
+
 // The agents people run resolve to their own logos and colors, from what they
 // report about themselves (terminal.get's status.app) as well as from argv.
 func TestProgramAgentLogos(t *testing.T) {

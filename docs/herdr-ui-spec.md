@@ -124,11 +124,12 @@ Below 160 px the sidebar is a rail: no labels, numbered spaces, agents as
 numbers + status, footer icon only.
 
 **Spaces** (`spaces`): header 31 px, "Spaces" 11.5 dim, + 26×26. Rows h26
-`px8 radius8`, 2 px apart: 14×14 radius-4 avatar in a space color with the
-first letter (8.5 bold white), name 12.5 cut to one line, and only unusual
-git at the right as a chip (h17 `px4 gap3 radius4 border1`: branch 9, repo ·
-branch ↑ahead ↓behind 10 mono cut to one line, skipping the name,
-master/main).
+`px8 radius8`, 2 px apart: a 26×22 app tile for the space's most urgent
+agent, else the program in its shown terminal (a shell, node, and so on), else
+an initial (10.5 bold white) on its space color; name 12.5 cut to one line,
+and only unusual git at the right as a chip (h17 `px4 gap3 radius4 border1`:
+branch 9, repo · branch ↑ahead ↓behind 10 mono cut to one line, skipping the
+name, master/main).
 Selected uses `selected`, hover `hover`; drag reorders (accent line at the
 drop edge) among the spaces of the same machine, and a space dropped on its
 machine's header goes to the top of that list; right-click menu Rename / New
@@ -155,8 +156,10 @@ have rows; Working and Done always show their counts and fold/unfold. Both
 shelves start folded and expand upward, taking their room from the active
 list above; expanded shelf rows scroll within a 184 px cap. Headers h30
 `px8 pt8` 11 medium colored by status with a count; status rows are two
-lines h44 `px8 radius8` 2 px apart. The top line h22 keeps a space row's inset:
-program icon 14, "space · detail" 12.5 (idle muted), status at right:
+lines h44 `px8 radius8` 2 px apart. A 26×22 app tile, a rounded rectangle in
+the program's brand color around its logo, is centered at the left of the
+whole row; beside it the top line h22 reads "space · detail" 12.5 (idle
+muted), status at right:
 spinner 12 working, `Needs you` pill (h18 px6 radius5, blocked at 15 %
 alpha), 7 px ring idle, 7 px dot done. The bottom line h18 starts under the
 name: the project 10.5 muted at the left (the base name of the same cwd

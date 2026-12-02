@@ -463,6 +463,238 @@ func (a *App) programIcon(c *ui.Context, p herdr.ProgramInfo, size float32, colo
 	ui.Icon(c, svg).Size(size, size).TextColor(color)
 }
 
+// programTile draws a program as an app icon: its logo on a rounded
+// rectangle in the program's own colors, the way the agents list gives each
+// row a program to recognize.
+func (a *App) programTile(c *ui.Context, p herdr.ProgramInfo, width, height float32) {
+	t := a.T
+	style := programTileStyleFor(p)
+	glyph := height * 0.62
+	tile := ui.Box(c).Size(width, height).Radius(height*0.28).
+		Gradient(style.from, style.to, style.angle).
+		Center().Clip()
+	if t != nil {
+		tile.Border(1, t.Border)
+	}
+	tile.Children(func() {
+		svg := iconSVG("program:" + p.Icon)
+		if svg == nil {
+			a.icon(c, "terminal", glyph, style.ink)
+			return
+		}
+		if style.tint || p.Tint {
+			ui.Icon(c, svg).Size(glyph, glyph).TextColor(style.ink)
+			return
+		}
+		ui.Image(c, svg).Size(glyph, glyph).Fit(ui.Contain)
+	})
+}
+
+// programTileStyle is the app-icon backdrop of a program: the colors it
+// fades between, the direction of the fade, and the logo's ink. A tinted
+// logo is drawn in ink even when its SVG has colors of its own.
+type programTileStyle struct {
+	from, to ui.Color
+	angle    float32
+	ink      ui.Color
+	tint     bool
+}
+
+var (
+	tileInkDark  = ui.RGB(0x1c, 0x1c, 0x1e)
+	tileInkLight = ui.RGB(0xff, 0xff, 0xff)
+	tileSlate    = ui.RGB(0x34, 0x37, 0x3d)
+	tileDarkFrom = ui.RGB(0x2d, 0x30, 0x34)
+	tileDarkTo   = ui.RGB(0x18, 0x19, 0x1c)
+)
+
+var programTileStyles = map[string]programTileStyle{
+	"codex": {
+		from: ui.RGB(0xfa, 0xfa, 0xfa), to: ui.RGB(0xee, 0xee, 0xee),
+		ink: tileInkDark,
+	},
+	"prime-agent": {
+		from: ui.RGB(0xf7, 0xf3, 0xf0), to: ui.RGB(0xe0, 0xdb, 0xd8),
+		ink: tileInkDark,
+	},
+	"pi": {
+		from: ui.RGB(0xf6, 0x71, 0xd2), to: ui.RGB(0x75, 0x8f, 0xf3),
+		angle: 135, ink: tileInkLight, tint: true,
+	},
+	"claude": {
+		from: ui.RGB(0xe3, 0x8f, 0x70), to: ui.RGB(0xcd, 0x6e, 0x50),
+		ink: tileInkLight, tint: true,
+	},
+	"opencode": {
+		from: tileSlate, to: tileDarkTo,
+		ink: tileInkLight, tint: true,
+	},
+	"cursor": {
+		from: ui.RGB(0xf7, 0xf6, 0xf1), to: ui.RGB(0xe2, 0xe0, 0xd9),
+		ink: tileInkDark, tint: true,
+	},
+	"copilot": {
+		from: ui.RGB(0xf4, 0xf5, 0xf6), to: ui.RGB(0xe1, 0xe3, 0xe6),
+		ink: tileInkDark, tint: true,
+	},
+	"amp": {
+		from: ui.RGB(0xf4, 0x5a, 0x47), to: ui.RGB(0xd7, 0x35, 0x2a),
+		ink: tileInkLight, tint: true,
+	},
+	"grok": {
+		from: ui.RGB(0x2f, 0x2f, 0x33), to: ui.RGB(0x11, 0x11, 0x13),
+		ink: tileInkLight, tint: true,
+	},
+	"antigravity": {
+		from: ui.RGB(0x2a, 0x35, 0x52), to: ui.RGB(0x15, 0x1c, 0x2e),
+		ink: tileInkLight,
+	},
+	"kimi": {
+		from: ui.RGB(0x2f, 0x8c, 0xff), to: ui.RGB(0x0c, 0x5e, 0xdb),
+		ink: tileInkLight, tint: true,
+	},
+	"kiro": {
+		from: ui.RGB(0x9c, 0x52, 0xff), to: ui.RGB(0x76, 0x34, 0xd9),
+		ink: tileInkLight,
+	},
+	"hermes": {
+		from: ui.RGB(0xf4, 0xf4, 0xf4), to: ui.RGB(0xe2, 0xe2, 0xe2),
+		ink: tileInkDark, tint: true,
+	},
+	"mastracode": {
+		from: ui.RGB(0xf5, 0xf2, 0xec), to: ui.RGB(0xe2, 0xdd, 0xd4),
+		ink: tileInkDark, tint: true,
+	},
+	"qoder": {
+		from: tileSlate, to: tileDarkTo,
+		ink: tileInkLight, tint: true,
+	},
+	"muse": {
+		from: ui.RGB(0x7c, 0x5c, 0xff), to: ui.RGB(0x4b, 0x2b, 0xbd),
+		ink: tileInkLight, tint: true,
+	},
+	"crush": {
+		from: ui.RGB(0xff, 0x4f, 0xae), to: ui.RGB(0xc9, 0x14, 0x6b),
+		ink: tileInkLight, tint: true,
+	},
+	"command-code": {
+		from: ui.RGB(0xf4, 0xf4, 0xf4), to: ui.RGB(0xe2, 0xe2, 0xe2),
+		ink: tileInkDark, tint: true,
+	},
+	"gemini": {
+		from: ui.RGB(0x4a, 0x8c, 0xf7), to: ui.RGB(0x8a, 0x5c, 0xf6),
+		ink: tileInkLight, tint: true,
+	},
+	"ollama": {
+		from: ui.RGB(0xf4, 0xf4, 0xf4), to: ui.RGB(0xe2, 0xe2, 0xe2),
+		ink: tileInkDark, tint: true,
+	},
+	"omp": {
+		from: tileSlate, to: tileDarkTo,
+		ink: tileInkLight, tint: true,
+	},
+	"pig": {
+		from: ui.RGB(0xf7, 0xf2, 0xed), to: ui.RGB(0xe6, 0xd9, 0xcf),
+		ink: tileInkDark,
+	},
+	"deepseek": {
+		from: ui.RGB(0x5b, 0x78, 0xff), to: ui.RGB(0x34, 0x4c, 0xdd),
+		ink: tileInkLight, tint: true,
+	},
+	"shell": {
+		from: tileDarkFrom, to: tileDarkTo,
+		ink: ui.RGB(0x7e, 0xe7, 0x87), tint: true,
+	},
+	"node": {
+		from: ui.RGB(0x72, 0xbf, 0x73), to: ui.RGB(0x4a, 0x94, 0x52),
+		ink: tileInkLight, tint: true,
+	},
+	"htop": {
+		from: ui.RGB(0x1f, 0x29, 0x37), to: ui.RGB(0x11, 0x18, 0x27),
+		ink: ui.RGB(0x5e, 0xea, 0xd4), tint: true,
+	},
+	"git": {
+		from: ui.RGB(0xf0, 0x50, 0x32), to: ui.RGB(0xc9, 0x3a, 0x25),
+		ink: tileInkLight, tint: true,
+	},
+	"gh": {
+		from: ui.RGB(0x2d, 0x33, 0x3b), to: ui.RGB(0x11, 0x14, 0x18),
+		ink: tileInkLight, tint: true,
+	},
+	"go": {
+		from: ui.RGB(0x00, 0xad, 0xd8), to: ui.RGB(0x00, 0x7d, 0x9c),
+		ink: tileInkLight, tint: true,
+	},
+	"cargo": {
+		from: ui.RGB(0xd9, 0x6b, 0x3a), to: ui.RGB(0xb7, 0x41, 0x2a),
+		ink: tileInkLight, tint: true,
+	},
+	"docker": {
+		from: ui.RGB(0x2c, 0xa5, 0xf0), to: ui.RGB(0x1d, 0x6f, 0xb8),
+		ink: tileInkLight, tint: true,
+	},
+	"python": {
+		from: ui.RGB(0x4b, 0x8b, 0xbe), to: ui.RGB(0x30, 0x69, 0x98),
+		ink: tileInkLight, tint: true,
+	},
+	"uv": {
+		from: ui.RGB(0x7c, 0x5c, 0xff), to: ui.RGB(0x4b, 0x2b, 0xbd),
+		ink: tileInkLight, tint: true,
+	},
+	"nvim": {
+		from: ui.RGB(0x57, 0xa1, 0x43), to: ui.RGB(0x3a, 0x7a, 0x2c),
+		ink: tileInkLight, tint: true,
+	},
+	"vim": {
+		from: ui.RGB(0x01, 0x97, 0x33), to: ui.RGB(0x01, 0x6b, 0x25),
+		ink: tileInkLight, tint: true,
+	},
+	"tmux": {
+		from: ui.RGB(0x1b, 0xb9, 0x1f), to: ui.RGB(0x0e, 0x7a, 0x12),
+		ink: tileInkLight, tint: true,
+	},
+	"ssh": {
+		from: ui.RGB(0x3b, 0x82, 0xf6), to: ui.RGB(0x1d, 0x4e, 0xd8),
+		ink: tileInkLight, tint: true,
+	},
+	"rg": {
+		from: tileDarkFrom, to: tileDarkTo,
+		ink: ui.RGB(0xe5, 0xc0, 0x7b), tint: true,
+	},
+	"less": {
+		from: tileDarkFrom, to: tileDarkTo,
+		ink: ui.RGB(0x9c, 0xc3, 0xe0), tint: true,
+	},
+	"program": {
+		from: tileSlate, to: tileDarkTo,
+		ink: tileInkLight, tint: true,
+	},
+	"agent": {
+		from: tileSlate, to: tileDarkTo,
+		ink: tileInkLight, tint: true,
+	},
+}
+
+// programTileStyleFor finds a program's tile, or the neutral dark tile the
+// app shows for programs it has no brand colors for.
+func programTileStyleFor(p herdr.ProgramInfo) programTileStyle {
+	key := p.Key
+	if key == "" {
+		key = p.Icon
+	}
+	style, ok := programTileStyles[key]
+	if !ok {
+		style = programTileStyle{
+			from: tileSlate, to: tileDarkTo,
+			ink: tileInkLight, tint: true,
+		}
+	}
+	if style.angle == 0 {
+		style.angle = 180
+	}
+	return style
+}
+
 // toggleSidebar hides the sidebar, or brings it back at the width it had.
 func (a *App) toggleSidebar() {
 	a.SidebarOpen = !a.SidebarOpen

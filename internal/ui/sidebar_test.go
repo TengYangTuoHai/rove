@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"image/color"
 	"slices"
 	"strings"
 	"testing"
@@ -185,8 +186,8 @@ func TestSidebarRowsCutLongTextOneLineHigh(t *testing.T) {
 }
 
 // TestAgentRowsLineUpWithSpaceRows keeps an agent's top line where a space's
-// row is, and its text starting where the space name does, so the two lists
-// share one surface and one hover.
+// row is, and both rows' program tiles the same width, so the two lists share
+// one text column, one surface and one hover.
 func TestAgentRowsLineUpWithSpaceRows(t *testing.T) {
 	RegisterFonts()
 	app := NewApp(&herdr.Session{}, ThemeByName("graphite"))
@@ -212,6 +213,48 @@ func TestAgentRowsLineUpWithSpaceRows(t *testing.T) {
 	}
 	if got := agent.X - space.X; got != 0 {
 		t.Errorf("the agent's name starts %v past the space's, want them in one column", got)
+	}
+}
+
+// TestSpaceRowWearsItsAgentsProgramTile gives a space with an agent that
+// agent's app tile, and keeps the initial tile for a space without one.
+func TestSpaceRowWearsItsAgentsProgramTile(t *testing.T) {
+	RegisterFonts()
+	app := NewApp(&herdr.Session{}, ThemeByName("graphite"))
+	sp := &herdr.Space{ID: "sp1", Name: "alpha"}
+	draw := func(states map[string]spaceState) *myui.Tester {
+		tt := myui.NewTester(func(c *myui.Context) {
+			myui.Column(c).Width(260).PaddingX(8).Children(func() {
+				app.spaceRow(c, sp, []*herdr.Space{sp}, states)
+			})
+		}, 300, 60)
+		tt.Frame()
+		return tt
+	}
+	withAgent := draw(map[string]spaceState{
+		"sp1": {status: "working", program: herdr.ProgramInfo{Key: "codex", Name: "Codex", Icon: "codex"}},
+	})
+	if p := withAgent.Image().RGBAAt(18, 5); p.R < 235 || p.G < 235 || p.B < 235 {
+		t.Errorf("the space's tile = %v, want its agent's light Codex tile", p)
+	}
+	if withAgent.HasText("A") {
+		t.Error("the space drew its initial over its agent's program tile")
+	}
+	withNode := draw(map[string]spaceState{
+		"sp1": {program: herdr.ProgramInfo{Key: "node", Name: "node", Icon: "node", Tint: true}},
+	})
+	if p := withNode.Image().RGBAAt(18, 5); p.G <= p.R || p.G <= p.B || p.G < 140 {
+		t.Errorf("the node tile = %v, want the program's green tile", p)
+	}
+	if withNode.HasText("A") {
+		t.Error("the space drew its initial over its terminal's program tile")
+	}
+	withoutAgent := draw(nil)
+	if !withoutAgent.HasText("A") {
+		t.Error("the space without an agent did not draw its initial")
+	}
+	if p := withoutAgent.Image().RGBAAt(18, 5); p.R > 235 && p.G > 235 && p.B > 235 {
+		t.Errorf("the initial tile = %v, want the space's own color", p)
 	}
 }
 
@@ -423,6 +466,110 @@ func TestPeekSelectsItsSubAgentRow(t *testing.T) {
 			app.CloseOverlay()
 			check(plain, plain)
 		})
+	}
+}
+
+// TestAgentRowTilesFollowTheirProgram draws the program at the front of a
+// row as a brand tile: Codex and Prime are light with dark logos, while Pi
+// and Claude carry their own colors with light logos.
+func TestAgentRowTilesFollowTheirProgram(t *testing.T) {
+	RegisterFonts()
+	cases := []struct {
+		name    string
+		program herdr.ProgramInfo
+		back    func(color.RGBA) bool
+		logo    func(color.RGBA) bool
+	}{
+		{
+			"codex", herdr.ProgramInfo{Key: "codex", Name: "Codex", Icon: "codex"},
+			func(p color.RGBA) bool { return p.R > 235 && p.G > 235 && p.B > 235 },
+			func(p color.RGBA) bool { return p.R < 80 && p.G < 80 && p.B < 80 },
+		},
+		{
+			"prime", herdr.ProgramInfo{Key: "prime-agent", Name: "Prime", Icon: "prime-agent", Tint: true},
+			func(p color.RGBA) bool { return p.R > 235 && p.G > 225 && p.B > 215 && p.R >= p.G && p.G >= p.B },
+			func(p color.RGBA) bool { return p.R < 80 && p.G < 80 && p.B < 80 },
+		},
+		{
+			"pi", herdr.ProgramInfo{Key: "pi", Name: "Pi", Icon: "pi"},
+			func(p color.RGBA) bool { return p.R > 200 && p.G < 160 && p.B > 170 },
+			func(p color.RGBA) bool { return p.R > 235 && p.G > 235 && p.B > 235 },
+		},
+		{
+			"claude", herdr.ProgramInfo{Key: "claude", Name: "Claude Code", Icon: "claude"},
+			func(p color.RGBA) bool { return p.R > 190 && p.G > 110 && p.G < 180 && p.B < 160 },
+			func(p color.RGBA) bool { return p.R > 235 && p.G > 235 && p.B > 235 },
+		},
+		{
+			"unknown", herdr.ProgramInfo{Key: "unknown", Name: "Unknown", Icon: "agent", Tint: true},
+			func(p color.RGBA) bool { return p.B > 45 && p.B > p.R && p.B > p.G },
+			func(p color.RGBA) bool { return p.R > 235 && p.G > 235 && p.B > 235 },
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			app := NewApp(&herdr.Session{}, ThemeByName("graphite"))
+			ag := &herdr.Agent{
+				Title:   tc.name,
+				Program: tc.program,
+			}
+			tt := myui.NewTester(func(c *myui.Context) {
+				myui.Column(c).Width(240).Background(app.T.Chrome).Children(func() {
+					app.agentRow(c, ag, "rove")
+				})
+			}, 260, 60)
+			tt.Frame()
+			img := tt.Image()
+			if back := img.RGBAAt(10, 14); !tc.back(back) {
+				t.Errorf("tile background = %v, want the program's own color", back)
+			}
+			marks := 0
+			for y := 15; y < 29; y++ {
+				for x := 12; x < 26; x++ {
+					p := img.RGBAAt(x, y)
+					if tc.logo(p) {
+						marks++
+					}
+				}
+			}
+			if marks < 20 {
+				t.Errorf("the logo has only %d pixels of its ink", marks)
+			}
+		})
+	}
+}
+
+// TestAgentRowCentersItsProgramTile keeps the tile in the middle of the
+// whole two-line row, not just the title line above the project.
+func TestAgentRowCentersItsProgramTile(t *testing.T) {
+	RegisterFonts()
+	app := NewApp(&herdr.Session{}, ThemeByName("graphite"))
+	ag := &herdr.Agent{
+		Title:   "codex",
+		Program: herdr.ProgramInfo{Key: "codex", Name: "Codex", Icon: "codex"},
+	}
+	tt := myui.NewTester(func(c *myui.Context) {
+		myui.Column(c).Width(240).Background(app.T.Chrome).Children(func() {
+			app.agentRow(c, ag, "rove")
+		})
+	}, 260, 60)
+	tt.Frame()
+	img := tt.Image()
+	top, bottom := -1, -1
+	for y := 0; y < 44; y++ {
+		p := img.RGBAAt(10, y)
+		if p.R > 235 && p.G > 235 && p.B > 235 {
+			if top < 0 {
+				top = y
+			}
+			bottom = y
+		}
+	}
+	if top < 0 {
+		t.Fatal("the program tile is not drawn")
+	}
+	if center := (top + bottom) / 2; center < 21 || center > 23 {
+		t.Errorf("the program tile centers at %v, want the 44 px row's center at 22", center)
 	}
 }
 
