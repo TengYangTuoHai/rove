@@ -25,6 +25,8 @@ var messageIDs = map[string]string{
 	"Needs you":                        "needsYou",
 	"Working":                          "working",
 	"Idle":                             "idle",
+	"Mark as done":                     "markAsDone",
+	"Mark as not done":                 "markAsNotDone",
 	"Play a sound":                     "playASound",
 	"Done sound":                       "doneSound",
 	"Needs you sound":                  "needsYouSound",

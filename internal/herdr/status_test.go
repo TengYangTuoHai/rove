@@ -69,6 +69,7 @@ func sessionWithOnePane(record string) *Session {
 		order:     []string{term.Address},
 		homes:     map[string]string{},
 		tabs:      map[string]*tabView{"tb1": {focused: "p1"}},
+		activeTab: map[string]string{},
 		query:     map[string]string{},
 		seen:      map[string]int{},
 	}
@@ -376,5 +377,71 @@ func TestAgentsListCarriesTheMachineOfARemoteSpace(t *testing.T) {
 		if ag.Machine != want {
 			t.Fatalf("agent %s of %q: machine %q, want %q", ag.Pane, ag.Space, ag.Machine, want)
 		}
+	}
+}
+
+// Marking a row done is the person's own call: it reads as done before the
+// program says so, survives a look and a restart, and rings no completion
+// alert. The agent's next turn is its program's to report again.
+func TestMarkDoneIsThePersonsCall(t *testing.T) {
+	s := sessionWithOnePane(`{"address":"t10","state":"live","labels":{},"status":{"state":"working"},"turn":4}`)
+	s.mu.Lock()
+	s.indexAgentAlertsLocked(s.agentsLocked()) // the working baseline
+	s.mu.Unlock()
+	s.MarkDone("t10", true)
+	if got := s.terminals["t10"].Word(); got != "done" {
+		t.Fatalf("marked word: %q, want done", got)
+	}
+	if alerts := s.TakeAgentAlerts(); len(alerts) != 0 {
+		t.Fatalf("marking done alerted: %+v", alerts)
+	}
+	// The program's own finish on that turn announces nothing the person
+	// did not already call.
+	s.applyEvent("status", "t10", json.RawMessage(`{"status":{"state":"done"}}`))
+	s.mu.Lock()
+	s.indexAgentAlertsLocked(s.agentsLocked())
+	s.mu.Unlock()
+	if alerts := s.TakeAgentAlerts(); len(alerts) != 0 {
+		t.Fatalf("a finish after the mark alerted: %+v", alerts)
+	}
+	row := func() []*Agent {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		return s.agentsLocked()
+	}
+	if list := row(); len(list) != 1 || list[0].Status != "done" || !list[0].Marked {
+		t.Fatalf("marked agent: %+v, want one done agent the person marked", list)
+	}
+	// Looking at a mark does not read it away, unlike a reported completion.
+	s.terminals["t10"].Labels["herdr.seen"] = "4"
+	if list := row(); len(list) != 1 || list[0].Status != "done" {
+		t.Fatalf("a looked-at mark: %+v, want it still done", list)
+	}
+	// The next turn belongs to the program again.
+	s.applyEvent("turn", "t10", json.RawMessage(`{"turn":5}`))
+	if s.terminals["t10"].MarkedDone() {
+		t.Fatal("the mark outlived its turn")
+	}
+	s.applyEvent("status", "t10", json.RawMessage(`{"status":{"state":"working"}}`))
+	if got := s.terminals["t10"].Word(); got != "working" {
+		t.Fatalf("word after a new turn: %q, want working", got)
+	}
+	// Taking the mark back returns the row to the program's word.
+	s.MarkDone("t10", true)
+	s.MarkDone("t10", false)
+	if got := s.terminals["t10"].Word(); got != "working" {
+		t.Fatalf("word after taking the mark back: %q, want working", got)
+	}
+}
+
+// A mark is a terminal label, as a read completion is, so a launch shows the
+// agent as the person left it.
+func TestAgentsListRestoresMarkedDoneFromTerminalLabel(t *testing.T) {
+	s := sessionWithOnePane(`{"address":"t10","state":"live","labels":{"herdr.done":"3"},"status":{"state":"idle"},"turn":3}`)
+	s.mu.Lock()
+	list := s.agentsLocked()
+	s.mu.Unlock()
+	if len(list) != 1 || list[0].Status != "done" || !list[0].Marked {
+		t.Fatalf("restored marked agent: %+v, want one done agent the person marked", list)
 	}
 }

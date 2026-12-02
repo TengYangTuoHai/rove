@@ -22,6 +22,8 @@
   "needsYou": "需要你处理",
   "working": "工作中",
   "idle": "空闲",
+  "markAsDone": "标记为已完成",
+  "markAsNotDone": "取消已完成",
   "playASound": "播放声音",
   "doneSound": "完成提示音",
   "needsYouSound": "待处理提示音",

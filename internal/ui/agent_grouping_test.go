@@ -311,3 +311,55 @@ func TestAgentGroupingSettingsFallbackAndLocalization(t *testing.T) {
 		})
 	}
 }
+
+// TestAgentRowOffersItsDoneButtonOnHover draws the person's done button only
+// on the row under the pointer, and offers to take a mark back while it
+// stands. A completion the program reported is already done: it has no mark
+// to make.
+func TestAgentRowOffersItsDoneButtonOnHover(t *testing.T) {
+	RegisterFonts()
+	app := NewApp(&herdr.Session{}, ThemeByName("graphite"))
+	app.setLanguage("en")
+	ag := &herdr.Agent{Address: "a", Title: "an agent", Status: "working"}
+	tt := myui.NewTester(func(c *myui.Context) {
+		myui.Column(c).Size(268, 200).Children(func() {
+			app.agentRow(c, ag, "rove")
+		})
+	}, 300, 300)
+	tt.Frame()
+	if tt.HasText("Mark as done") || tt.HasText("Mark as not done") {
+		t.Fatalf("done button showing without the pointer: %q", tt.Texts())
+	}
+	tt.Move(40, 20)
+	tt.Frame()
+	if !tt.HasText("Mark as done") {
+		t.Fatalf("hovered row has no done button: %q", tt.Texts())
+	}
+	// Pressing it is harmless even when the session holds no such
+	// terminal, as a test session does not.
+	if err := tt.Click("Mark as done"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	// The row now belongs to the done shelf, so that shelf unfolds to show
+	// it and the check that takes the mark back. That is this window's
+	// layout, not a preference kept for the next launch.
+	if !app.agentsDoneExpanded || app.settings.AgentsDoneExpanded {
+		t.Fatalf("marking left the done shelf folded: %v, saved %v", app.agentsDoneExpanded, app.settings.AgentsDoneExpanded)
+	}
+	// A mark a person made stands in place of the status, and can be taken
+	// back without the pointer over it.
+	ag.Marked = true
+	tt.Move(1, 250)
+	tt.Frame()
+	if !tt.HasText("Mark as not done") || tt.HasText("Mark as done") {
+		t.Fatalf("marked row does not show its mark to take back: %q", tt.Texts())
+	}
+	// A finished agent has nothing to mark.
+	ag.Marked, ag.Status = false, "done"
+	tt.Move(40, 20)
+	tt.Frame()
+	if tt.HasText("Mark as done") {
+		t.Fatalf("a done agent still offers its done button: %q", tt.Texts())
+	}
+}

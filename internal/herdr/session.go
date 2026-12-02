@@ -82,6 +82,7 @@ type Agent struct {
 	Seq       int     `json:"seq"`
 	At        int64   `json:"at"` // when the status last changed, ms since the epoch
 	Pinned    bool    `json:"pinned"`
+	Marked    bool    `json:"marked,omitempty"` // the person called this turn done
 	Focused   bool    `json:"focused"`
 	Parent    *string `json:"parent"`
 	Program   ProgramInfo
@@ -761,6 +762,7 @@ func (s *Session) agentsLocked() []*Agent {
 					Seq:       term.Turn,
 					At:        term.StatusAt(),
 					Pinned:    term.Labels["herdr.pinned"] == "true",
+					Marked:    term.MarkedDone(),
 					Focused: shownSpace != nil && shownSpace.ID == sp.ID && shownTabID == t.ID &&
 						s.tabs[t.ID] != nil && s.tabs[t.ID].focused == b.ID,
 				}
@@ -771,10 +773,12 @@ func (s *Session) agentsLocked() []*Agent {
 					a.Parent = term.Parent
 				}
 				// A read completion shows as idle. The mark names the turn
-				// it was read at, so a later turn still reads as done.
+				// it was read at, so a later turn still reads as done. A
+				// person's own mark is no report to read away, so it stays
+				// done until the agent's next turn.
 				seenTurn := term.Labels["herdr.seen"] == fmt.Sprint(term.Turn)
 				readTurn, read := s.seen[addr]
-				if a.Status == "done" && (seenTurn || read && readTurn == term.Turn) {
+				if a.Status == "done" && !a.Marked && (seenTurn || read && readTurn == term.Turn) {
 					a.Status = "idle"
 				}
 				out = append(out, a)
@@ -1432,6 +1436,37 @@ func (s *Session) markSeenLocked(addr string) {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 		_, _ = s.Core.Call(ctx, "terminal.label", map[string]any{"terminal": addr, "labels": map[string]string{"herdr.seen": label}})
+	}()
+}
+
+// MarkDone marks an agent's current turn done, or takes the mark back, as a
+// person decides a task is finished before its program says so. The mark is a
+// terminal label like the one a read completion leaves, so it outlives a
+// restart, and the agent's next turn drops it.
+func (s *Session) MarkDone(addr string, done bool) {
+	s.mu.Lock()
+	term := s.terminals[addr]
+	if term == nil {
+		s.mu.Unlock()
+		return
+	}
+	value := "-1" // no turn: the mark is taken back
+	if done {
+		value = fmt.Sprint(term.Turn)
+	}
+	if term.Labels == nil {
+		term.Labels = map[string]string{}
+	}
+	term.Labels[doneLabel] = value
+	s.mu.Unlock()
+	s.changed()
+	if s.Core == nil {
+		return
+	}
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_, _ = s.Core.Call(ctx, "terminal.label", map[string]any{"terminal": addr, "labels": map[string]string{doneLabel: value}})
 	}()
 }
 

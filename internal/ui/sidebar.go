@@ -446,7 +446,7 @@ func (a *App) toggleAgentShelf(key string) {
 
 func (a *App) agentSectionHead(c *ui.Context, sec agentSectionDef, n int, shelf, expanded bool) {
 	t := a.T
-	head := ui.Row(c).Height(30).FillWidth().Padding(8, 8, 0, 8).Gap(6).AlignItems(ui.Center).Shrink(0)
+	head := ui.Row(c).Height(30).FillWidth().PaddingX(8).Gap(6).AlignItems(ui.Center).Shrink(0)
 	if shelf {
 		head.Radius(6).Cursor(ui.CursorPointer)
 		if head.Hovered() {
@@ -506,7 +506,7 @@ func (a *App) agentProjectGroups(c *ui.Context, list []*herdr.Agent, all []*herd
 		if group.Folder == "" {
 			label = a.tr("Unknown project")
 		}
-		head := ui.Row(c).Height(30).FillWidth().Padding(8, 8, 0, 8).Gap(6).AlignItems(ui.Center).
+		head := ui.Row(c).Height(30).FillWidth().PaddingX(8).Gap(6).AlignItems(ui.Center).
 			Tooltip(group.Folder)
 		head.Children(func() {
 			ui.Text(c, label).FontSize(a.fontSize(11)).FontWeight(500).TextColor(t.Dim).
@@ -791,7 +791,14 @@ func (a *App) agentRow(c *ui.Context, ag *herdr.Agent, project string) {
 			if !twoLines && ag.Machine != "" {
 				a.machineChip(c, ag.Machine)
 			}
-			a.agentStatus(c, ag.Status)
+			// A mark a person made stands in place of the status: the check
+			// both reads as done and takes the mark back.
+			if ag.Marked || row.Hovered() && ag.Status != "done" {
+				a.agentDoneButton(c, ag)
+			}
+			if !ag.Marked {
+				a.agentStatus(c, ag.Status)
+			}
 		})
 		if !twoLines {
 			return
@@ -812,6 +819,39 @@ func (a *App) agentRow(c *ui.Context, ag *herdr.Agent, project string) {
 	})
 	if row.Clicked() {
 		a.S.FocusPane(ag.Pane)
+	}
+}
+
+// agentDoneButton calls an agent's turn done before its program says so, and
+// takes the mark back while it stands. A completion its program reported is
+// its own to give, so only a person's mark can be cleared here.
+func (a *App) agentDoneButton(c *ui.Context, ag *herdr.Agent) {
+	t := a.T
+	tip := a.tr("Mark as done")
+	icon := "circle-check"
+	color := t.Dim
+	if ag.Marked {
+		tip, icon, color = a.tr("Mark as not done"), "check", t.Done
+	}
+	b := ui.Box(c).Size(20, 18).Shrink(0).Radius(4).AlignItems(ui.Center).Justify(ui.End).
+		Label(tip).Tooltip(tip).Cursor(ui.CursorPointer)
+	if b.Hovered() {
+		b.Background(t.Hover)
+		if !ag.Marked {
+			color = t.Foreground
+		}
+	}
+	b.Children(func() {
+		a.icon(c, icon, 13, color)
+	})
+	if b.Clicked() {
+		a.S.MarkDone(ag.Address, !ag.Marked)
+		if !ag.Marked {
+			// Show where the row went, and the check that takes the
+			// mark back. The shelf stays unfolded for this window
+			// only: marking a row is no preference to keep.
+			a.agentsDoneExpanded = true
+		}
 	}
 }
 

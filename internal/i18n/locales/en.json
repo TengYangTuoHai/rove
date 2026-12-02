@@ -22,6 +22,8 @@
   "needsYou": "Needs you",
   "working": "Working",
   "idle": "Idle",
+  "markAsDone": "Mark as done",
+  "markAsNotDone": "Mark as not done",
   "playASound": "Play a sound",
   "doneSound": "Done sound",
   "needsYouSound": "Needs you sound",

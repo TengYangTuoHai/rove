@@ -222,8 +222,32 @@ func (t *Terminal) activeStatus() *Status {
 	return t.Status
 }
 
+// doneLabel names the turn a person marked done, as herdr.seen names the one
+// they read: the mark lives in the core with the terminal, and its value is
+// the turn it belongs to.
+const doneLabel = "herdr.done"
+
+// MarkedDone reports whether the person marked the terminal's current turn
+// done. A mark of an older turn is spent: the agent has run another turn
+// since, or the person took the mark back.
+func (t *Terminal) MarkedDone() bool {
+	v := t.Labels[doneLabel]
+	return v != "" && v == fmt.Sprint(t.Turn)
+}
+
 // Word returns the agent's reported word, "" when it reports none or exited.
-func (t *Terminal) Word() string { return t.activeStatus().Word() }
+// A turn the person marked done reads as done whatever its program reports,
+// until the program is gone and the shell owns the terminal again.
+func (t *Terminal) Word() string {
+	st := t.activeStatus()
+	if st == nil {
+		return ""
+	}
+	if t.MarkedDone() {
+		return "done"
+	}
+	return st.State
+}
 
 // StatusAt is when the reported word last changed, ms since the epoch, 0 when
 // the program never said. It orders agents by when they started or finished.
