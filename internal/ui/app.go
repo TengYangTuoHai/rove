@@ -914,7 +914,7 @@ func (a *App) tab(c *ui.Context, tab *herdr.Tab, active bool) ui.Element {
 		if zoomed {
 			label += " Z"
 		}
-		ui.Text(c, label).FontSize(a.fontSize(12.8)).TextColor(color).MaxWidth(170).Ellipsis("…")
+		ui.Text(c, label).FontSize(a.fontSize(12.8)).TextColor(color).MaxWidth(170).SingleLine()
 		switch status {
 		case "working":
 			a.spinner(c, 12, t.Working)
