@@ -508,8 +508,8 @@ func TestAgentRowTilesFollowTheirProgram(t *testing.T) {
 			"omp", herdr.ProgramInfo{Key: "omp", Name: "oh-my-pi", Icon: "omp", Tint: true},
 			// The pink-to-violet gradient of the fork's π mark (omp.sh).
 			func(p color.RGBA) bool { return p.R > 140 && p.G < 140 && p.B > 190 },
-			// The π's strokes are thin at tile size: its ink is the light
-			// pixels they leave on the gradient, as the agent glyph's is.
+			// The π's bars take the tile's ink: white on the gradient, thin
+			// enough at tile size to read as the light pixels they leave.
 			func(p color.RGBA) bool { return p.R > 200 && p.G > 200 && p.B > 200 },
 		},
 		{

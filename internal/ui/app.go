@@ -495,7 +495,10 @@ func (a *App) programTile(c *ui.Context, p herdr.ProgramInfo, width, height floa
 			ui.Icon(c, svg).Size(glyph, glyph).TextColor(style.ink)
 			return
 		}
-		ui.Image(c, svg).Size(glyph, glyph).Fit(ui.Contain)
+		// A picture keeps its own colors, and its currentColor takes the
+		// tile's ink: oh-my-pi's bars are white on its gradient, as the
+		// tinted marks are.
+		ui.Image(c, svg).Size(glyph, glyph).Fit(ui.Contain).TextColor(style.ink)
 	})
 }
 
@@ -602,10 +605,11 @@ var programTileStyles = map[string]programTileStyle{
 	},
 	// The pink-to-violet gradient is oh-my-pi's, on its π mark (omp.sh):
 	// the fork wears the mark and the colors, the way the app draws a
-	// brand tile, in white ink on the program's own colors.
+	// brand tile, the bars in white ink and the plugin connector in the
+	// orange they keep.
 	"omp": {
 		from: ui.RGB(0xf8, 0x4f, 0xcc), to: ui.RGB(0x93, 0x62, 0xf4),
-		angle: 135, ink: tileInkLight, tint: true,
+		angle: 135, ink: tileInkLight,
 	},
 	"pig": {
 		from: ui.RGB(0xf7, 0xf2, 0xed), to: ui.RGB(0xe6, 0xd9, 0xcf),

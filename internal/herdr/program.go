@@ -53,7 +53,7 @@ var programTable = map[string]programEntry{
 	"prime-agent":  {"Prime", "prime-agent", nil, false},
 	"gemini":       {"Gemini", "gemini", nil, false},
 	"ollama":       {"Ollama", "ollama", nil, false},
-	"omp":          {"oh-my-pi", "omp", []string{"oh-my-pi"}, false},
+	"omp":          {"oh-my-pi", "omp", []string{"oh-my-pi"}, true},
 	// DeepSeek's own CLI (dsh) and its TUI run as dsh-tui.
 	"deepseek": {"DeepSeek", "deepseek", []string{"dsh-tui", "dsh", "deepseek"}, true},
 	"nvim":     {"Neovim", "nvim", nil, false},
