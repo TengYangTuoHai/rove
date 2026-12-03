@@ -71,6 +71,16 @@ go test ./...
 go tool mygo i18n check
 ```
 
+### Goroutine 栈
+
+窗口卡住时，向进程发送 SIGUSR1，写出全部 goroutine 的栈；macOS 的 stackshot 展不开 Go 栈：
+
+```sh
+kill -USR1 $(pgrep -x Rove)   # Linux 上是 rove
+```
+
+转储覆盖写入 `<日志目录>/goroutines.txt`：macOS 为 `~/Library/Logs/Rove`，其他平台为配置目录下的 `Rove/logs`。Windows 没有 SIGUSR1，不写。
+
 ### 构建安装包
 
 为指定平台构建：

@@ -71,6 +71,16 @@ go test ./...
 go tool mygo i18n check
 ```
 
+### Goroutine dumps
+
+When the window hangs, send it SIGUSR1 to write the stacks of every goroutine, which a macOS stackshot cannot unwind:
+
+```sh
+kill -USR1 $(pgrep -x Rove)   # rove on Linux
+```
+
+The dump replaces `<log dir>/goroutines.txt`: `~/Library/Logs/Rove` on macOS, the configuration directory's `Rove/logs` elsewhere. Windows has no SIGUSR1, so it writes none.
+
 ### Build packages
 
 Build for a specific target:

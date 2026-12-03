@@ -5,17 +5,26 @@ package main
 import (
 	"log"
 	"os"
+	"path/filepath"
 	"strconv"
 	"time"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
+	"rove/internal/diag"
 	"rove/internal/herdr"
 	myui "rove/internal/ui"
 )
 
 func main() {
+	// Answer SIGUSR1 with the Go stacks from the start: a window that hangs
+	// before it is ready leaves a report too.
+	if dir, err := mygo.App.Path(mygo.PathLogs); err == nil {
+		diag.Install(filepath.Join(dir, "goroutines.txt"))
+	} else {
+		log.Printf("diag: no folder for a goroutine dump: %v", err)
+	}
 	myui.RegisterFonts()
 	theme := myui.ThemeByName("graphite")
 	app := myui.NewApp(nil, theme)
