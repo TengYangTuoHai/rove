@@ -474,8 +474,9 @@ func TestPeekSelectsItsSubAgentRow(t *testing.T) {
 }
 
 // TestAgentRowTilesFollowTheirProgram draws the program at the front of a
-// row as a brand tile: Codex and Prime are light with dark logos, while Pi
-// and Claude carry their own colors with light logos.
+// row as a brand tile: Codex, Prime and Pi are light with logos of their own
+// colors, while Claude and oh-my-pi carry their brand colors with light
+// logos.
 func TestAgentRowTilesFollowTheirProgram(t *testing.T) {
 	RegisterFonts()
 	cases := []struct {
@@ -496,8 +497,20 @@ func TestAgentRowTilesFollowTheirProgram(t *testing.T) {
 		},
 		{
 			"pi", herdr.ProgramInfo{Key: "pi", Name: "Pi", Icon: "pi"},
-			func(p color.RGBA) bool { return p.R > 200 && p.G < 160 && p.B > 170 },
 			func(p color.RGBA) bool { return p.R > 235 && p.G > 235 && p.B > 235 },
+			// The three blocks of pi.dev keep their own colors on the light
+			// tile: the salmon one is the largest.
+			func(p color.RGBA) bool {
+				return p.R > 220 && p.G > 120 && p.G < 175 && p.B > 105 && p.B < 155
+			},
+		},
+		{
+			"omp", herdr.ProgramInfo{Key: "omp", Name: "oh-my-pi", Icon: "omp", Tint: true},
+			// The pink-to-violet gradient of the fork's π mark (omp.sh).
+			func(p color.RGBA) bool { return p.R > 140 && p.G < 140 && p.B > 190 },
+			// The π's strokes are thin at tile size: its ink is the light
+			// pixels they leave on the gradient, as the agent glyph's is.
+			func(p color.RGBA) bool { return p.R > 200 && p.G > 200 && p.B > 200 },
 		},
 		{
 			"claude", herdr.ProgramInfo{Key: "claude", Name: "Claude Code", Icon: "claude"},

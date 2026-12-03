@@ -526,9 +526,11 @@ var programTileStyles = map[string]programTileStyle{
 		from: ui.RGB(0xf7, 0xf3, 0xf0), to: ui.RGB(0xe0, 0xdb, 0xd8),
 		ink: tileInkDark,
 	},
+	// Pi's own mark is the three solid blocks of pi.dev: the logo carries
+	// its color, so its tile stays out of the way, as Codex's does.
 	"pi": {
-		from: ui.RGB(0xf6, 0x71, 0xd2), to: ui.RGB(0x75, 0x8f, 0xf3),
-		angle: 135, ink: tileInkLight, tint: true,
+		from: ui.RGB(0xfa, 0xfa, 0xfa), to: ui.RGB(0xee, 0xee, 0xee),
+		ink: tileInkDark,
 	},
 	"claude": {
 		from: ui.RGB(0xe3, 0x8f, 0x70), to: ui.RGB(0xcd, 0x6e, 0x50),
@@ -598,9 +600,12 @@ var programTileStyles = map[string]programTileStyle{
 		from: ui.RGB(0xf4, 0xf4, 0xf4), to: ui.RGB(0xe2, 0xe2, 0xe2),
 		ink: tileInkDark, tint: true,
 	},
+	// The pink-to-violet gradient is oh-my-pi's, on its π mark (omp.sh):
+	// the fork wears the mark and the colors, the way the app draws a
+	// brand tile, in white ink on the program's own colors.
 	"omp": {
-		from: tileSlate, to: tileDarkTo,
-		ink: tileInkLight, tint: true,
+		from: ui.RGB(0xf8, 0x4f, 0xcc), to: ui.RGB(0x93, 0x62, 0xf4),
+		angle: 135, ink: tileInkLight, tint: true,
 	},
 	"pig": {
 		from: ui.RGB(0xf7, 0xf2, 0xed), to: ui.RGB(0xe6, 0xd9, 0xcf),
