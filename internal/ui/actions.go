@@ -123,13 +123,12 @@ type settingsState struct {
 	// it is shown, and the width it opens at. AgentsCollapsed and
 	// FoldedMachines are the folds as they were left: the agents list
 	// folded to its header, and the machines whose spaces are hidden.
-	SidebarOpen           bool
-	SidebarWidth          float32
-	AgentsCollapsed       bool
-	AgentsGrouping        string // status or project; projects are machine + working directory
-	AgentsWorkingExpanded bool
-	AgentsDoneExpanded    bool
-	FoldedMachines        map[string]bool
+	SidebarOpen       bool
+	SidebarWidth      float32
+	AgentsCollapsed   bool
+	AgentsGrouping    string // status or project; projects are machine + working directory
+	AgentsWorkingFold string
+	FoldedMachines    map[string]bool
 
 	Search     string
 	SearchOpen bool

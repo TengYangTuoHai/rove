@@ -47,13 +47,15 @@ type settingsFile struct {
 	BackgroundCheck bool            `json:"background_check"`
 	Telemetry       bool            `json:"telemetry"`
 
-	SidebarOpen           bool            `json:"sidebar_open"`
-	SidebarWidth          float32         `json:"sidebar_width"`
-	AgentsCollapsed       bool            `json:"agents_collapsed"`
-	AgentsGrouping        string          `json:"agents_grouping"`
-	AgentsWorkingExpanded bool            `json:"agents_working_expanded"`
-	AgentsDoneExpanded    bool            `json:"agents_done_expanded"`
-	FoldedMachines        map[string]bool `json:"folded_machines"`
+	SidebarOpen     bool    `json:"sidebar_open"`
+	SidebarWidth    float32 `json:"sidebar_width"`
+	AgentsCollapsed bool    `json:"agents_collapsed"`
+	AgentsGrouping  string  `json:"agents_grouping"`
+	// AgentsWorkingFold is the working shelf as a person left it: "open",
+	// "closed", or empty for the default, which opens the shelf while it
+	// has rows to show.
+	AgentsWorkingFold string          `json:"agents_working_fold,omitempty"`
+	FoldedMachines    map[string]bool `json:"folded_machines"`
 }
 
 // file is the state as the settings file keeps it.
@@ -72,8 +74,8 @@ func (s settingsState) file() settingsFile {
 		BackgroundCheck: s.BackgroundCheck, Telemetry: s.Telemetry,
 		SidebarOpen: s.SidebarOpen, SidebarWidth: s.SidebarWidth,
 		AgentsCollapsed: s.AgentsCollapsed, AgentsGrouping: s.AgentsGrouping,
-		AgentsWorkingExpanded: s.AgentsWorkingExpanded, AgentsDoneExpanded: s.AgentsDoneExpanded,
-		FoldedMachines: s.FoldedMachines,
+		AgentsWorkingFold: s.AgentsWorkingFold,
+		FoldedMachines:    s.FoldedMachines,
 	}
 }
 
@@ -118,8 +120,16 @@ func readSettings(data []byte, s settingsState) settingsState {
 	take("sidebar_width", &s.SidebarWidth)
 	take("agents_collapsed", &s.AgentsCollapsed)
 	take("agents_grouping", &s.AgentsGrouping)
-	take("agents_working_expanded", &s.AgentsWorkingExpanded)
-	take("agents_done_expanded", &s.AgentsDoneExpanded)
+	take("agents_working_fold", &s.AgentsWorkingFold)
+	if _, ok := fields["agents_working_fold"]; !ok {
+		// A file from before the shelf kept a fold of its own said only
+		// whether it was open: an open shelf stays open, and a closed one
+		// goes back to opening itself while it has work to show.
+		var open bool
+		if raw, ok := fields["agents_working_expanded"]; ok && json.Unmarshal(raw, &open) == nil && open {
+			s.AgentsWorkingFold = agentsFoldOpen
+		}
+	}
 	take("folded_machines", &s.FoldedMachines)
 	return s.sanitized()
 }
@@ -187,6 +197,9 @@ func (s settingsState) sanitized() settingsState {
 	if s.AgentsGrouping != agentsByProject {
 		s.AgentsGrouping = agentsByStatus
 	}
+	if s.AgentsWorkingFold != agentsFoldOpen && s.AgentsWorkingFold != agentsFoldClosed {
+		s.AgentsWorkingFold = ""
+	}
 	return s
 }
 
@@ -242,8 +255,7 @@ func (a *App) LoadSettings() {
 	a.SidebarOpen = a.settings.SidebarOpen
 	a.SidebarWidth = a.settings.SidebarWidth
 	a.agentsCollapsed = a.settings.AgentsCollapsed
-	a.agentsWorkingExpanded = a.settings.AgentsWorkingExpanded
-	a.agentsDoneExpanded = a.settings.AgentsDoneExpanded
+	a.agentsWorkingFold = a.settings.AgentsWorkingFold
 	a.foldedMachines = a.settings.FoldedMachines
 	a.sidebarShown = a.SidebarWidth
 	if !a.SidebarOpen {

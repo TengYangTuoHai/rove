@@ -115,6 +115,25 @@ func TestReadSettingsIgnoresWhatItCannotDraw(t *testing.T) {
 	}
 }
 
+// TestReadSettingsTakesTheWorkingShelfFold reads the shelf's fold, the word
+// it is kept as, and a file from before that word: an open shelf stays open,
+// and a closed one goes back to opening itself while it has work to show.
+func TestReadSettingsTakesTheWorkingShelfFold(t *testing.T) {
+	for _, tc := range []struct{ data, want string }{
+		{`{}`, ""},
+		{`{"agents_working_fold":"open"}`, agentsFoldOpen},
+		{`{"agents_working_fold":"closed"}`, agentsFoldClosed},
+		{`{"agents_working_fold":"sideways"}`, ""},
+		{`{"agents_working_expanded":true}`, agentsFoldOpen},
+		{`{"agents_working_expanded":false}`, ""},
+		{`{"agents_working_expanded":true,"agents_working_fold":"closed"}`, agentsFoldClosed},
+	} {
+		if got := readSettings([]byte(tc.data), defaultSettings()).AgentsWorkingFold; got != tc.want {
+			t.Errorf("%s folded the working shelf %q, want %q", tc.data, got, tc.want)
+		}
+	}
+}
+
 // TestSaveSettingsWithoutAFileDoesNothing keeps a window made without
 // settings, as a preview's, from writing one.
 func TestSaveSettingsWithoutAFileDoesNothing(t *testing.T) {

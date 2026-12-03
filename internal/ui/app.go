@@ -69,10 +69,9 @@ type App struct {
 	// splitRatio is the spaces list's share of the sidebar's two lists;
 	// agentsCollapsed folds the agents list to its header, as the settings
 	// keep it.
-	splitRatio            float32
-	agentsCollapsed       bool
-	agentsWorkingExpanded bool
-	agentsDoneExpanded    bool
+	splitRatio        float32
+	agentsCollapsed   bool
+	agentsWorkingFold string
 	// paneDrag stays true while a divider is held, including frames without
 	// pointer movement. paneDirty keeps changed sizes until it is released.
 	paneDrag  bool
@@ -463,14 +462,24 @@ func (a *App) programIcon(c *ui.Context, p herdr.ProgramInfo, size float32, colo
 	ui.Icon(c, svg).Size(size, size).TextColor(color)
 }
 
+// The sidebar's app tiles, in front of a row's name: a rounded rectangle a
+// little wider than tall, its logo inset from every edge. An agent's or
+// space's row wears the full size, a sub-agent's one a step smaller.
+const (
+	sideTileWidth  float32 = 20
+	sideTileHeight float32 = 16
+	subTileWidth   float32 = 18
+	subTileHeight  float32 = 14
+)
+
 // programTile draws a program as an app icon: its logo on a rounded
 // rectangle in the program's own colors, the way the agents list gives each
 // row a program to recognize.
 func (a *App) programTile(c *ui.Context, p herdr.ProgramInfo, width, height float32) {
 	t := a.T
 	style := programTileStyleFor(p)
-	glyph := height * 0.62
-	tile := ui.Box(c).Size(width, height).Radius(height*0.28).
+	glyph := height * 0.66
+	tile := ui.Box(c).Size(width, height).Radius(height*0.29).
 		Gradient(style.from, style.to, style.angle).
 		Center().Clip()
 	if t != nil {

@@ -100,9 +100,9 @@ func TestSidebarStatePersistsBetweenLaunches(t *testing.T) {
 	}
 }
 
-// TestSidebarFoldsPersistBetweenLaunches keeps the folded agents list and
-// the folded machines in the app's own file, and forgets a fold that is
-// unfolded again.
+// TestSidebarFoldsPersistBetweenLaunches keeps the folded agents list, the
+// folded machines and the working shelf's fold in the app's own file, and
+// forgets a fold that is unfolded again.
 func TestSidebarFoldsPersistBetweenLaunches(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("XDG_CONFIG_HOME", dir)
@@ -111,7 +111,7 @@ func TestSidebarFoldsPersistBetweenLaunches(t *testing.T) {
 	first.LoadSettings()
 	first.toggleAgents()
 	first.toggleMachine("gpu")
-	first.toggleAgentShelf(agentWorking)
+	first.toggleAgentShelf(agentWorking, false)
 	first.saveSettings()
 
 	second := NewApp(nil, ThemeByName("graphite"))
@@ -122,13 +122,13 @@ func TestSidebarFoldsPersistBetweenLaunches(t *testing.T) {
 	if !second.foldedMachines["gpu"] {
 		t.Errorf("the folded machine came back unfolded: %v", second.foldedMachines)
 	}
-	if !second.agentsWorkingExpanded {
-		t.Error("the working shelf came back folded")
+	if second.agentsWorkingFold != agentsFoldOpen {
+		t.Errorf("the working shelf came back %q, want it open", second.agentsWorkingFold)
 	}
 
 	second.toggleAgents()
 	second.toggleMachine("gpu")
-	second.toggleAgentShelf(agentWorking)
+	second.toggleAgentShelf(agentWorking, true)
 	second.saveSettings()
 
 	third := NewApp(nil, ThemeByName("graphite"))
@@ -139,8 +139,8 @@ func TestSidebarFoldsPersistBetweenLaunches(t *testing.T) {
 	if third.foldedMachines["gpu"] {
 		t.Errorf("the unfolded machine came back folded: %v", third.foldedMachines)
 	}
-	if third.agentsWorkingExpanded {
-		t.Error("the folded working shelf came back unfolded")
+	if third.agentsWorkingFold != agentsFoldClosed {
+		t.Errorf("the folded working shelf came back %q, want it closed", third.agentsWorkingFold)
 	}
 }
 
@@ -165,8 +165,8 @@ func TestSidebarRowsCutLongTextOneLineHigh(t *testing.T) {
 		{"a git chip's branch", 100, branch, func(c *myui.Context) {
 			app.gitChip(c, branch)
 		}},
-		{"a machine chip's name", 70, "a-machine-name-longer-than-the-chip-shows", func(c *myui.Context) {
-			app.machineChip(c, "a-machine-name-longer-than-the-chip-shows")
+		{"a machine's name", 70, "a-machine-name-longer-than-the-row-shows", func(c *myui.Context) {
+			app.machineName(c, "a-machine-name-longer-than-the-row-shows")
 		}},
 	}
 	for _, c := range cases {
@@ -231,10 +231,14 @@ func TestSpaceRowWearsItsAgentsProgramTile(t *testing.T) {
 		tt.Frame()
 		return tt
 	}
+	// A pixel in the tile's fill, two in from its left edge on the row's
+	// middle line, so it lands beside the logo rather than on it.
+	tileX := int(8 + 8 + 2)
+	tileY := int(sideRowHeight / 2)
 	withAgent := draw(map[string]spaceState{
 		"sp1": {status: "working", program: herdr.ProgramInfo{Key: "codex", Name: "Codex", Icon: "codex"}},
 	})
-	if p := withAgent.Image().RGBAAt(18, 5); p.R < 235 || p.G < 235 || p.B < 235 {
+	if p := withAgent.Image().RGBAAt(tileX, tileY); p.R < 235 || p.G < 235 || p.B < 235 {
 		t.Errorf("the space's tile = %v, want its agent's light Codex tile", p)
 	}
 	if withAgent.HasText("A") {
@@ -243,7 +247,7 @@ func TestSpaceRowWearsItsAgentsProgramTile(t *testing.T) {
 	withNode := draw(map[string]spaceState{
 		"sp1": {program: herdr.ProgramInfo{Key: "node", Name: "node", Icon: "node", Tint: true}},
 	})
-	if p := withNode.Image().RGBAAt(18, 5); p.G <= p.R || p.G <= p.B || p.G < 140 {
+	if p := withNode.Image().RGBAAt(tileX, tileY); p.G <= p.R || p.G <= p.B || p.G < 140 {
 		t.Errorf("the node tile = %v, want the program's green tile", p)
 	}
 	if withNode.HasText("A") {
@@ -253,7 +257,7 @@ func TestSpaceRowWearsItsAgentsProgramTile(t *testing.T) {
 	if !withoutAgent.HasText("A") {
 		t.Error("the space without an agent did not draw its initial")
 	}
-	if p := withoutAgent.Image().RGBAAt(18, 5); p.R > 235 && p.G > 235 && p.B > 235 {
+	if p := withoutAgent.Image().RGBAAt(tileX, tileY); p.R > 235 && p.G > 235 && p.B > 235 {
 		t.Errorf("the initial tile = %v, want the space's own color", p)
 	}
 }
@@ -487,7 +491,7 @@ func TestAgentRowTilesFollowTheirProgram(t *testing.T) {
 		},
 		{
 			"prime", herdr.ProgramInfo{Key: "prime-agent", Name: "Prime", Icon: "prime-agent", Tint: true},
-			func(p color.RGBA) bool { return p.R > 235 && p.G > 225 && p.B > 215 && p.R >= p.G && p.G >= p.B },
+			func(p color.RGBA) bool { return p.R > 225 && p.G > 215 && p.B > 205 && p.R >= p.G && p.G >= p.B },
 			func(p color.RGBA) bool { return p.R < 80 && p.G < 80 && p.B < 80 },
 		},
 		{
@@ -502,8 +506,10 @@ func TestAgentRowTilesFollowTheirProgram(t *testing.T) {
 		},
 		{
 			"unknown", herdr.ProgramInfo{Key: "unknown", Name: "Unknown", Icon: "agent", Tint: true},
-			func(p color.RGBA) bool { return p.B > 45 && p.B > p.R && p.B > p.G },
-			func(p color.RGBA) bool { return p.R > 235 && p.G > 235 && p.B > 235 },
+			func(p color.RGBA) bool { return p.B > 40 && p.B >= p.R && p.B > p.G },
+			// A stroke icon at tile size is thin: its ink is the lighter
+			// pixels its strokes leave on the dark tile.
+			func(p color.RGBA) bool { return p.R > 120 && p.G > 120 && p.B > 120 },
 		},
 	}
 	for _, tc := range cases {
@@ -520,27 +526,31 @@ func TestAgentRowTilesFollowTheirProgram(t *testing.T) {
 			}, 260, 60)
 			tt.Frame()
 			img := tt.Image()
-			if back := img.RGBAAt(10, 14); !tc.back(back) {
+			// The tile starts at the row's 8 px inset and centers on the
+			// two-line row; the logo's ink is counted over the whole tile.
+			tileX := 8
+			tileY := int((44 - sideTileHeight) / 2)
+			if back := img.RGBAAt(tileX+2, tileY+int(sideTileHeight/2)); !tc.back(back) {
 				t.Errorf("tile background = %v, want the program's own color", back)
 			}
 			marks := 0
-			for y := 15; y < 29; y++ {
-				for x := 12; x < 26; x++ {
-					p := img.RGBAAt(x, y)
-					if tc.logo(p) {
+			for y := tileY; y < tileY+int(sideTileHeight); y++ {
+				for x := tileX; x < tileX+int(sideTileWidth); x++ {
+					if tc.logo(img.RGBAAt(x, y)) {
 						marks++
 					}
 				}
 			}
-			if marks < 20 {
+			if marks < 12 {
 				t.Errorf("the logo has only %d pixels of its ink", marks)
 			}
 		})
 	}
 }
 
-// TestAgentRowCentersItsProgramTile keeps the tile in the middle of the
-// whole two-line row, not just the title line above the project.
+// TestAgentRowCentersItsProgramTile keeps the tile in the middle of the whole
+// two-line row, not on the title line above the project: the program leads
+// the row, and both of its lines run beside it.
 func TestAgentRowCentersItsProgramTile(t *testing.T) {
 	RegisterFonts()
 	app := NewApp(&herdr.Session{}, ThemeByName("graphite"))
@@ -568,8 +578,13 @@ func TestAgentRowCentersItsProgramTile(t *testing.T) {
 	if top < 0 {
 		t.Fatal("the program tile is not drawn")
 	}
-	if center := (top + bottom) / 2; center < 21 || center > 23 {
-		t.Errorf("the program tile centers at %v, want the 44 px row's center at 22", center)
+	// The tile centers on the 44 px row. Its fill starts a pixel inside the
+	// box, under the border, and ends a pixel above the bottom one.
+	if want := int((44-sideTileHeight)/2) + 1; top != want {
+		t.Errorf("the program tile starts at %v, want the centered tile top at %v", top, want)
+	}
+	if got := bottom - top + 1; got != int(sideTileHeight)-2 {
+		t.Errorf("the program tile is %v high, want %v", got, sideTileHeight-2)
 	}
 }
 

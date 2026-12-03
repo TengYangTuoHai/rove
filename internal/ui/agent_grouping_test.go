@@ -148,8 +148,6 @@ func TestAgentGroupingKeepsPrioritySubAgentsAndRows(t *testing.T) {
 	child.Cwd = "/other/project"
 	child.Status = &herdr.Status{State: "blocked"}
 	all = append(all, child)
-	app.agentsWorkingExpanded = true
-	app.agentsDoneExpanded = true
 	tt := myui.NewTester(func(c *myui.Context) {
 		myui.Column(c).Size(268, 600).Gap(2).Children(func() {
 			app.agentGroups(c, list, all, nil)
@@ -167,9 +165,16 @@ func TestAgentGroupingKeepsPrioritySubAgentsAndRows(t *testing.T) {
 		}
 	}
 	tt.Frame()
-	for _, label := range []string{"Pinned", "Active", "Working", "Done"} {
+	for _, label := range []string{"Active", "Working"} {
 		if !tt.HasText(label) {
 			t.Errorf("status section %q missing", label)
+		}
+	}
+	// Neither a pin nor a finished turn is a section of its own: the pin is
+	// no news, and a finished turn is a mark on the row it finished in.
+	for _, gone := range []string{"Pinned", "Done"} {
+		if tt.HasText(gone) {
+			t.Errorf("status section %q is still drawn: %q", gone, tt.Texts())
 		}
 	}
 	if !tt.HasText("rove") {
@@ -178,7 +183,10 @@ func TestAgentGroupingKeepsPrioritySubAgentsAndRows(t *testing.T) {
 	if _, ok := tt.Find("/work/rove"); ok {
 		t.Fatalf("a status row shows a project path: %q", tt.Texts())
 	}
-	checkOrder([]string{"pinned parent", "idle parent", "worker needs approval", "blocked parent", "newer work", "older work", "newer done", "older done"})
+	// Active leads with the rows that wait on a person, then those in hand,
+	// and the finished turns last: a done row never pushes past a blocked
+	// one, however recent its turn was.
+	checkOrder([]string{"idle parent", "worker needs approval", "blocked parent", "newer done", "older done", "newer work", "older work", "pinned parent"})
 	app.settings.AgentsGrouping = agentsByProject
 	tt.Frame()
 	if !tt.HasText("rove") || tt.HasText("Working") || tt.HasText("Done") || tt.HasText("project") {
@@ -191,10 +199,11 @@ func TestAgentGroupingKeepsPrioritySubAgentsAndRows(t *testing.T) {
 }
 
 // TestAgentStatusShelvesStayAtBottomAndExpandUpward folds working and done
-// into shelves at the bottom. Expanding the working shelf takes its room
-// from the active list above, so its header moves up while the done header
-// stays on the bottom edge.
-func TestAgentStatusShelvesStayAtBottomAndExpandUpward(t *testing.T) {
+// TestAgentWorkingShelfOpensItselfUntilFolded shows the working shelf's rows
+// as soon as it has any, against the bottom of the list, and folds them away
+// only when a person clicks its header: that fold outlasts the rows it hides.
+// A finished turn is no shelf of its own, and stays in the list above.
+func TestAgentWorkingShelfOpensItselfUntilFolded(t *testing.T) {
 	RegisterFonts()
 	app := NewApp(&herdr.Session{}, ThemeByName("graphite"))
 	list := []*herdr.Agent{
@@ -209,44 +218,94 @@ func TestAgentStatusShelvesStayAtBottomAndExpandUpward(t *testing.T) {
 		})
 	}, 400, 700)
 	tt.Frame()
-	if tt.HasText("work one") || tt.HasText("done one") {
-		t.Fatalf("folded shelf rows are showing: %q", tt.Texts())
+	// A finished turn is no shelf of its own: it is a row in the list, with
+	// the mark that says how it ended.
+	if !tt.HasText("done one") || !tt.HasText("idle one") {
+		t.Fatalf("a finished turn left the active list: %q", tt.Texts())
+	}
+	if tt.HasText("Done") {
+		t.Fatalf("the done shelf is still drawn: %q", tt.Texts())
+	}
+	// Work in hand shows itself without a click.
+	if !tt.HasText("work one") || !tt.HasText("work two") {
+		t.Fatalf("the working shelf kept its rows folded: %q", tt.Texts())
+	}
+	if app.agentsWorkingFold != "" {
+		t.Errorf("a shelf nobody folded remembers %q", app.agentsWorkingFold)
 	}
 	working, ok := tt.Find("Working")
 	if !ok {
 		t.Fatal("working shelf header is not drawn")
 	}
-	done, ok := tt.Find("Done")
+	row, ok := tt.Find("work two")
+	if !ok || row.Y <= working.Y {
+		t.Fatalf("the shelf's rows at %v are not under its header at %v", row.Y, working.Y)
+	}
+	if row.Y+row.H < 470 {
+		t.Fatalf("the shelf's rows end at %v, not against the bottom of the 500 px list", row.Y+row.H)
+	}
+	idle, ok := tt.Find("idle one")
 	if !ok {
-		t.Fatal("done shelf header is not drawn")
-	}
-	if done.Y <= working.Y {
-		t.Fatalf("done shelf at %v is not below working at %v", done.Y, working.Y)
-	}
-	if done.Y+done.H < 480 {
-		t.Fatalf("done shelf ends at %v, not against the bottom of the 500 px list", done.Y+done.H)
+		t.Fatal("the active row is not drawn")
 	}
 
+	// Clicking the header folds the rows away, and the fold stands.
 	if err := tt.Click("Working"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if !app.agentsWorkingExpanded {
-		t.Fatal("clicking the working shelf did not unfold it")
+	if tt.HasText("work one") || tt.HasText("work two") {
+		t.Fatalf("clicking the header left its rows showing: %q", tt.Texts())
 	}
-	expanded, ok := tt.Find("Working")
-	if !ok || !tt.HasText("work one") || !tt.HasText("work two") {
-		t.Fatalf("expanded working shelf lost its rows: %q", tt.Texts())
+	if app.agentsWorkingFold != agentsFoldClosed || app.settings.AgentsWorkingFold != agentsFoldClosed {
+		t.Fatalf("the fold was not kept: %q, saved %q", app.agentsWorkingFold, app.settings.AgentsWorkingFold)
 	}
-	if expanded.Y >= working.Y {
-		t.Fatalf("working shelf did not expand upward: %v, was %v", expanded.Y, working.Y)
+	folded, ok := tt.Find("Working")
+	if !ok || folded.Y+folded.H < 480 {
+		t.Fatalf("the folded header is not against the bottom of the list: %+v", folded)
 	}
-	after, ok := tt.Find("Done")
-	if !ok || after.Y != done.Y {
-		t.Fatalf("done shelf moved from %v to %v while working expanded", done.Y, after.Y)
+
+	// Clicking again opens it, and the list above keeps its place.
+	if err := tt.Click("Working"); err != nil {
+		t.Fatal(err)
 	}
-	if tt.HasText("done one") {
-		t.Fatal("expanding working also unfolded done")
+	tt.Frame()
+	if !tt.HasText("work one") || !tt.HasText("work two") {
+		t.Fatalf("the shelf did not open on the second click: %q", tt.Texts())
+	}
+	if app.agentsWorkingFold != agentsFoldOpen {
+		t.Errorf("an opened shelf remembers %q, want it open", app.agentsWorkingFold)
+	}
+	if after, ok := tt.Find("idle one"); !ok || after.Y != idle.Y {
+		t.Fatalf("the active row moved from %v to %v while the shelf opened", idle.Y, after.Y)
+	}
+}
+
+// TestAgentWorkingShelfFoldsEmpty is the shelf of an idle machine: its header
+// still counts, and there are no rows for it to open.
+func TestAgentWorkingShelfFoldsEmpty(t *testing.T) {
+	RegisterFonts()
+	app := NewApp(&herdr.Session{}, ThemeByName("graphite"))
+	list := []*herdr.Agent{{Address: "idle-one", Title: "idle one", Status: "idle"}}
+	tt := myui.NewTester(func(c *myui.Context) {
+		myui.Column(c).Size(268, 300).Children(func() {
+			app.agentStatusView(c, list, nil, nil)
+		})
+	}, 400, 400)
+	tt.Frame()
+	working, ok := tt.Find("Working")
+	if !ok {
+		t.Fatal("the empty working shelf is not drawn")
+	}
+	if working.Y+working.H < 280 {
+		t.Fatalf("the empty shelf ends at %v, not against the bottom of the 300 px list", working.Y+working.H)
+	}
+	if err := tt.Click("Working"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !tt.HasText("idle one") {
+		t.Fatalf("folding an empty shelf lost the active rows: %q", tt.Texts())
 	}
 }
 
@@ -312,15 +371,15 @@ func TestAgentGroupingSettingsFallbackAndLocalization(t *testing.T) {
 	}
 }
 
-// TestAgentRowOffersItsDoneButtonOnHover draws the person's done button only
-// on the row under the pointer, and offers to take a mark back while it
-// stands. A completion the program reported is already done: it has no mark
-// to make.
+// TestAgentRowOffersItsDoneButtonOnHover draws the person's done button on the
+// row under the pointer, and offers to take a mark back while it stands. A
+// completion the program reported is already done, and a turn still running
+// has not finished: neither has a mark to make.
 func TestAgentRowOffersItsDoneButtonOnHover(t *testing.T) {
 	RegisterFonts()
 	app := NewApp(&herdr.Session{}, ThemeByName("graphite"))
 	app.setLanguage("en")
-	ag := &herdr.Agent{Address: "a", Title: "an agent", Status: "working"}
+	ag := &herdr.Agent{Address: "a", Title: "an agent", Status: "idle"}
 	tt := myui.NewTester(func(c *myui.Context) {
 		myui.Column(c).Size(268, 200).Children(func() {
 			app.agentRow(c, ag, "rove")
@@ -341,12 +400,6 @@ func TestAgentRowOffersItsDoneButtonOnHover(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	// The row now belongs to the done shelf, so that shelf unfolds to show
-	// it and the check that takes the mark back. That is this window's
-	// layout, not a preference kept for the next launch.
-	if !app.agentsDoneExpanded || app.settings.AgentsDoneExpanded {
-		t.Fatalf("marking left the done shelf folded: %v, saved %v", app.agentsDoneExpanded, app.settings.AgentsDoneExpanded)
-	}
 	// A mark a person made stands in place of the status, and can be taken
 	// back without the pointer over it.
 	ag.Marked = true
@@ -355,8 +408,17 @@ func TestAgentRowOffersItsDoneButtonOnHover(t *testing.T) {
 	if !tt.HasText("Mark as not done") || tt.HasText("Mark as done") {
 		t.Fatalf("marked row does not show its mark to take back: %q", tt.Texts())
 	}
+	// A turn still running has not finished, so it offers no mark to make.
+	ag.Marked, ag.Status = false, "working"
+	tt.Move(40, 20)
+	tt.Frame()
+	if tt.HasText("Mark as done") {
+		t.Fatalf("a working agent offers its done button: %q", tt.Texts())
+	}
 	// A finished agent has nothing to mark.
-	ag.Marked, ag.Status = false, "done"
+	ag.Status = "done"
+	tt.Move(1, 250)
+	tt.Frame()
 	tt.Move(40, 20)
 	tt.Frame()
 	if tt.HasText("Mark as done") {

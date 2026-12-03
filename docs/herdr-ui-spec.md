@@ -124,9 +124,9 @@ Below 160 px the sidebar is a rail: no labels, numbered spaces, agents as
 numbers + status, footer icon only.
 
 **Spaces** (`spaces`): header 31 px, "Spaces" 11.5 dim, + 26×26. Rows h26
-`px8 radius8`, 2 px apart: a 26×22 app tile for the space's most urgent
+`px8 radius8`, 2 px apart: a 20×16 radius-5 app tile for the space's most urgent
 agent, else the program in its shown terminal (a shell, node, and so on), else
-an initial (10.5 bold white) on its space color; name 12.5 cut to one line,
+an initial (9.5 bold white) on its space color; name 12.5 cut to one line,
 and only unusual git at the right as a chip (h17 `px4 gap3 radius4 border1`:
 branch 9, repo · branch ↑ahead ↓behind 10 mono cut to one line, skipping the
 name, master/main).
@@ -149,24 +149,36 @@ full cleaned path identify one project across spaces. Equal directory names
 show full paths, remote groups name their machine, and unavailable cwd is
 "Unknown project". Projects sort by name; rows retain attention order and
 newest-turn order, with sub-agents staying under their parent. Status
-grouping follows T3 Code: pinned agents lead, active agents (blocked, idle
-and unknown words) follow, and working and done agents sit in two shelves
-held against the bottom. Pinned and Active headers appear when their lists
-have rows; Working and Done always show their counts and fold/unfold. Both
-shelves start folded and expand upward, taking their room from the active
-list above; expanded shelf rows scroll within a 184 px cap. Headers h30
-`px8 pt8` 11 medium colored by status with a count; status rows are two
-lines h44 `px8 radius8` 2 px apart. A 26×22 app tile, a rounded rectangle in
-the program's brand color around its logo, is centered at the left of the
-whole row; beside it the top line h22 reads "space · detail" 12.5 (idle
-muted), status at right:
-spinner 12 working, `Needs you` pill (h18 px6 radius5, blocked at 15 %
-alpha), 7 px ring idle, 7 px dot done. The bottom line h18 starts under the
-name: the project 10.5 muted at the left (the base name of the same cwd
-project grouping resolves, never a path) and, on another machine, the
-machine chip at the right (h17 `px4 gap3 radius4 border1`, server 9, name
-10 muted cut to one line). Project grouping keeps the h26 row, its header
-carrying the same chip. Empty text 12 dim:
+grouping follows T3 Code: the agents still in hand — blocked, idle, unknown
+and finished turns — scroll in one Active list, and the working ones sit in a
+shelf held against the bottom. Active leads with the rows that wait on a
+person, then those merely in hand, and the finished turns last: a done row
+never pushes past a blocked one, however recent its turn was. Pinned rows
+have no section of their own, and neither do finished turns: a pin is no
+news, and a finished turn is a mark on the row it finished in. The Active
+header appears when its list has rows; Working always shows its count and
+folds/unfolds. The shelf opens itself as soon as it has a row to show — a person's fold,
+kept in `settings.json` as `agents_working_fold` (`open`, `closed`, or absent
+for the shelf that opens itself), outlasts the rows it hides — and it grows
+upward, taking its room from the list above; its rows scroll within a 184 px
+cap. Headers
+h30 `px8 pt8` 11 medium colored by status with a count; status rows are two
+lines h44 `px8 radius8` 2 px apart. A 20×16 app tile, a rounded rectangle in
+the program's brand color around its logo, centers at the left of the whole
+row, on both of its lines: the name runs beside it and the project under the
+name. The title line h22 reads "space · detail" 12.5 (idle muted) and closes
+in one 20 px slot against the row's right edge, where one mark stands at a
+time: spinner 12 working, `Needs you` pill (h18 px6 radius5, blocked at 15 %
+alpha), 7 px ring idle, 7 px dot done, and the check a hover offers in their
+place (or the mark a person left, in the done color). A turn the program
+reported is already done, and one still running has not finished: neither
+offers the check. Marks share the slot's width, so hovering a row never
+reflows its name. The bottom line h18 starts under the name: the project
+10.5 muted at the left (the base name of the same
+cwd project grouping resolves, never a path) and, on another machine, the
+server mark 9 with its name at the right (10 muted, cut to one line, no chip
+of its own). Project grouping keeps the h26 row, its header carrying the same
+mark and name. Empty text 12 dim:
 "No agent status yet. Agents show up here when they report their status.
 Older versions and agents inside tmux may not."
 
