@@ -116,7 +116,7 @@
   "newTab": "新建标签页",
   "rename": "重命名",
   "renameTab": "重命名标签页",
-  "leaveEmptyForItsNumber": "留空以使用编号",
+  "leaveEmptyForItsTitle": "留空以使用标题",
   "close2": "关闭",
   "findInTerminal": "在终端中查找",
   "splitRight": "向右拆分",

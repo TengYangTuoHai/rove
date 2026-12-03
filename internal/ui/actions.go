@@ -209,7 +209,7 @@ func (a *App) Run(action string) {
 		}
 	case "tab.rename":
 		if tab != nil {
-			a.Prompt(a.tr("Rename tab"), a.tr("Leave empty for its number"), tab.Name, "tab.rename", tab.ID)
+			a.Prompt(a.tr("Rename tab"), a.tr("Leave empty for its title"), tab.Name, "tab.rename", tab.ID)
 		}
 	case "space.new":
 		a.newSpace()

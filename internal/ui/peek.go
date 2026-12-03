@@ -195,7 +195,7 @@ func (a *App) peekBar(c *ui.Context, st peekState) {
 	row.Children(func() {
 		a.peekStatus(c, word)
 		if term != nil {
-			a.programIcon(c, herdr.Program(term), 14, t.Foreground)
+			a.programTile(c, herdr.Program(term), sideTileWidth, sideTileHeight)
 		}
 		ui.Text(c, terminalName(term, st.addr)).FontSize(a.fontSize(12)).FontWeight(600).TextColor(t.Foreground).
 			Grow(1).MinWidth(0).SingleLine()

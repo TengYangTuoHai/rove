@@ -116,7 +116,7 @@
   "newTab": "新規タブ",
   "rename": "名前を変更",
   "renameTab": "タブ名を変更",
-  "leaveEmptyForItsNumber": "空欄にすると番号を使います",
+  "leaveEmptyForItsTitle": "空欄にするとタイトルを使います",
   "close2": "閉じる",
   "findInTerminal": "ターミナル内を検索",
   "splitRight": "右に分割",

@@ -1249,14 +1249,14 @@ func (msgs Messages) RenameTab() string {
 	return Catalog.Format(msgs.locale, "renameTab", nil)
 }
 
-// LeaveEmptyForItsNumber says "Leave empty for its number"
+// LeaveEmptyForItsTitle says "Leave empty for its title"
 // in the language the app shows.
-func LeaveEmptyForItsNumber() string { return In(i18n.Locale()).LeaveEmptyForItsNumber() }
+func LeaveEmptyForItsTitle() string { return In(i18n.Locale()).LeaveEmptyForItsTitle() }
 
-// LeaveEmptyForItsNumber says "Leave empty for its number"
+// LeaveEmptyForItsTitle says "Leave empty for its title"
 // in the language of msgs.
-func (msgs Messages) LeaveEmptyForItsNumber() string {
-	return Catalog.Format(msgs.locale, "leaveEmptyForItsNumber", nil)
+func (msgs Messages) LeaveEmptyForItsTitle() string {
+	return Catalog.Format(msgs.locale, "leaveEmptyForItsTitle", nil)
 }
 
 // Close2 says "Close"

@@ -479,7 +479,7 @@ func (a *App) programTile(c *ui.Context, p herdr.ProgramInfo, width, height floa
 	t := a.T
 	style := programTileStyleFor(p)
 	glyph := height * 0.66 * style.markSize()
-	tile := ui.Box(c).Size(width, height).Radius(height*0.29).
+	tile := ui.Box(c).Size(width, height).Shrink(0).Radius(height*0.29).
 		Gradient(style.from, style.to, style.angle).
 		Center().Clip()
 	if t != nil {
@@ -848,21 +848,30 @@ func (a *App) tabList(c *ui.Context) {
 	if sp == nil {
 		return
 	}
-	ui.Row(c).Grow(1).FillHeight().Gap(3).AlignItems(ui.Center).Children(func() {
-		for _, tab := range sp.Tabs {
-			a.tab(c, tab, active != nil && tab.ID == active.ID)
+	tabs := tabSlots{}
+	list := ui.ScrollHorizontal(c).Grow(1).FillHeight().Gap(3).AlignItems(ui.Center)
+	// The pills and the list are measured in one frame, so a release, which
+	// reports itself in the list's coordinates, compares with them.
+	tabs.origin = list.Bounds().X
+	list.Children(func() {
+		for i, tab := range sp.Tabs {
+			pill := a.tab(c, tab, active != nil && tab.ID == active.ID)
+			// A pill drags its tab to another place; the place it leaves
+			// stays measured while it is hidden.
+			pill.Drag(tabDrag{ID: tab.ID, Index: i + 1})
+			if pill.Dragging() {
+				pill.Opacity(0)
+			}
+			tabs.add(tab.ID, i+1, pill.Bounds())
 		}
 	})
+	tabs.update(c, list, func(id string, index int) { a.S.MoveTab(id, index) })
 }
 
 // tab is one tab pill.
-func (a *App) tab(c *ui.Context, tab *herdr.Tab, active bool) {
+func (a *App) tab(c *ui.Context, tab *herdr.Tab, active bool) ui.Element {
 	t := a.T
 	panes := a.S.Panes(tab.ID)
-	name := herdr.TabName(tab, tab.Index)
-	if strings.HasPrefix(name, "tb") && len(name) > 12 {
-		name = a.tr("Terminal")
-	}
 	status := ""
 	zoomed := false
 	lead := herdr.PaneInfo{Program: herdr.Program(nil)}
@@ -879,7 +888,17 @@ func (a *App) tab(c *ui.Context, tab *herdr.Tab, active bool) {
 			lead = p
 		}
 	}
-	row := ui.Row(c).Height(29).PaddingX(10).Gap(7).Radius(7).AlignItems(ui.Center).Border(1, t.Chrome).Shrink(1)
+	// What the pill says: the name the tab was given, else the title its
+	// lead pane's terminal reports, as the pane header shows it — never the
+	// tab's number.
+	name := tab.Name
+	if name == "" {
+		name = lead.Title
+	}
+	if name == "" || (strings.HasPrefix(name, "tb") && len(name) > 12) {
+		name = a.tr("Terminal")
+	}
+	row := ui.Row(c).Key(tab.ID).Height(29).PaddingX(10).Gap(7).Radius(7).AlignItems(ui.Center).Border(1, t.Chrome).Shrink(1)
 	row.Background(t.Chrome)
 	color := t.Muted
 	if active {
@@ -890,7 +909,7 @@ func (a *App) tab(c *ui.Context, tab *herdr.Tab, active bool) {
 	}
 	row.Cursor(ui.CursorPointer)
 	row.Children(func() {
-		a.programIcon(c, lead.Program, 14, t.Muted)
+		a.programTile(c, lead.Program, sideTileWidth, sideTileHeight)
 		label := name
 		if zoomed {
 			label += " Z"
@@ -910,19 +929,20 @@ func (a *App) tab(c *ui.Context, tab *herdr.Tab, active bool) {
 		a.S.SelectTab(tab.ID)
 	}
 	if row.DoubleClicked() {
-		a.Prompt(a.tr("Rename tab"), a.tr("Leave empty for its number"), tab.Name, "tab.rename", tab.ID)
+		a.Prompt(a.tr("Rename tab"), a.tr("Leave empty for its title"), tab.Name, "tab.rename", tab.ID)
 	}
 	if row.RightClicked() {
 		x, y, _ := row.PointerPosition()
 		b := row.Bounds()
 		id, spaceID := tab.ID, a.S.ActiveSpaceID()
 		a.openMenuAt(b.X+x, b.Y+y, []MenuItem{
-			{Label: a.tr("Rename"), Icon: "square-pen", Do: func() { a.Prompt(a.tr("Rename tab"), a.tr("Leave empty for its number"), tab.Name, "tab.rename", id) }},
+			{Label: a.tr("Rename"), Icon: "square-pen", Do: func() { a.Prompt(a.tr("Rename tab"), a.tr("Leave empty for its title"), tab.Name, "tab.rename", id) }},
 			{Label: a.tr("New tab"), Icon: "plus", Do: func() { a.newTab() }},
 			{Label: a.tr("Close"), Icon: "close", Do: func() { a.requestClose("tab.close", id) }},
 		})
 		_ = spaceID
 	}
+	return row
 }
 
 // panelButton is Files or Changes in the tabs bar.
@@ -1256,10 +1276,10 @@ func (a *App) paneHeader(c *ui.Context, p herdr.PaneInfo) {
 	}
 	row.Children(func() {
 		// At the smallest widths, leave room for the menu and status on hover.
+		// The tile is the agents list's, so the pane wears the same program
+		// icon as the agent that runs in it.
 		if p.Terminal != "" && (!hovered || bounds.W >= 120) {
-			ui.Box(c).Size(26, 26).Shrink(0).Radius(7).Background(t.Raised).Center().Children(func() {
-				a.programIcon(c, p.Program, 14, t.Muted)
-			})
+			a.programTile(c, p.Program, 26, 26)
 		}
 		ui.Column(c).Grow(1).MinWidth(0).Children(func() {
 			ui.Row(c).Height(titleHeight).FillWidth().AlignItems(ui.Center).Children(func() {
