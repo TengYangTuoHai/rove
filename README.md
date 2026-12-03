@@ -151,6 +151,8 @@ go run ./cmd/version bump patch
 go run ./cmd/version set 0.2.0-rc.1
 ```
 
+A preview stays on the version it previews: when `0.1.5` is the next release, previews are `0.1.5-preview.1`, `0.1.5-preview.2`, and so on, and only the preview counter moves until `0.1.5` ships.
+
 ## License
 
 Rove is licensed under the [MIT License](LICENSE). Third-party assets and dependencies retain their own licenses and notices.

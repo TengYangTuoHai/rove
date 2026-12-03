@@ -151,6 +151,8 @@ go run ./cmd/version bump patch
 go run ./cmd/version set 0.2.0-rc.1
 ```
 
+预览版停在它所预览的那个版本上：下一个正式版是 `0.1.5` 时，预览版就是 `0.1.5-preview.1`、`0.1.5-preview.2`……，在 `0.1.5` 发布前只递增 preview 序号。
+
 ## 许可证
 
 Rove 使用 [MIT 许可证](LICENSE)。第三方资源和依赖保留各自的许可证及声明。
