@@ -155,6 +155,33 @@ func TestStatusEventStampsWhenTheWordChanged(t *testing.T) {
 	}
 }
 
+// A terminal.list reply begun before a report carries the word from before it.
+// Applying that reply would take a completion back to working until the next
+// poll, so a reply overtaken by an event is dropped instead.
+func TestPollSnapshotDropsWhenAnEventOvertookIt(t *testing.T) {
+	s := sessionWithOnePane(reportedRecord)
+	s.mu.Lock()
+	gen := s.eventGen
+	s.mu.Unlock()
+	s.applyEvent("status", "t10", json.RawMessage(`{"status":{"state":"done"}}`))
+	stale := json.RawMessage(`{"terminals":[` + reportedRecord + `]}`)
+	if s.applyPollSnapshot(stale, gen) {
+		t.Fatal("the overtaken reply was applied")
+	}
+	if got := s.Terminal("t10").Word(); got != "done" {
+		t.Fatalf("status after the overtaken reply: %q, want done", got)
+	}
+	s.mu.Lock()
+	gen = s.eventGen
+	s.mu.Unlock()
+	if !s.applyPollSnapshot(stale, gen) {
+		t.Fatal("a reply begun after the event was dropped")
+	}
+	if got := s.Terminal("t10").Word(); got != "working" {
+		t.Fatalf("status after the next poll: %q, want the reply's working", got)
+	}
+}
+
 func TestAgentsListShowsAReportedPane(t *testing.T) {
 	s := sessionWithOnePane(reportedRecord)
 	s.mu.Lock()

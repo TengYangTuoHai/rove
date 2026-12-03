@@ -57,9 +57,12 @@ type Session struct {
 	agentAlerts    []Agent
 	agentSeq       int
 	seen           map[string]int // terminal -> the turn the person read as done
-	subCh          uint32
-	loadErr        error
-	savedAt        time.Time
+	// eventGen counts terminal events applied, so a terminal.list reply
+	// begun before one can be told from the state it may now be older than.
+	eventGen uint64
+	subCh    uint32
+	loadErr  error
+	savedAt  time.Time
 	// viewLoaded says LoadView has read view.json. Saves before that would
 	// write a screen with no dragged order over the one on disk: a machine's
 	// home arriving during startup used to clear both orders this way.
@@ -337,7 +340,8 @@ func machineTag(name string) *string {
 	return &name
 }
 
-// applySnapshot takes the terminals an events.subscribe reply carries.
+// applySnapshot takes the terminals an events.subscribe reply carries. It is
+// the core's own resync point, so it replaces the records as they are.
 func (s *Session) applySnapshot(raw json.RawMessage) bool {
 	var res struct {
 		Terminals []*Terminal `json:"terminals"`
@@ -347,9 +351,35 @@ func (s *Session) applySnapshot(raw json.RawMessage) bool {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	same := len(res.Terminals) == len(s.order) && len(res.Terminals) == len(s.terminals)
+	return s.applySnapshotLocked(res.Terminals)
+}
+
+// applyPollSnapshot takes a terminal.list reply begun at generation gen. The
+// reply may have been built before events that are already applied, so it is
+// dropped when a terminal event landed while it was in flight; the next poll
+// reads the state again. Without this, a status reported between the request
+// and the reply went back to working until the following poll.
+func (s *Session) applyPollSnapshot(raw json.RawMessage, gen uint64) bool {
+	var res struct {
+		Terminals []*Terminal `json:"terminals"`
+	}
+	if err := json.Unmarshal(raw, &res); err != nil {
+		return false
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.eventGen != gen {
+		return false
+	}
+	return s.applySnapshotLocked(res.Terminals)
+}
+
+// applySnapshotLocked replaces the terminal records with a snapshot, with the
+// model lock held. It reports whether the records changed.
+func (s *Session) applySnapshotLocked(next []*Terminal) bool {
+	same := len(next) == len(s.order) && len(next) == len(s.terminals)
 	if same {
-		for i, t := range res.Terminals {
+		for i, t := range next {
 			if t == nil || s.order[i] != t.Address || !sameTerminal(s.terminals[t.Address], t) {
 				same = false
 				break
@@ -361,7 +391,7 @@ func (s *Session) applySnapshot(raw json.RawMessage) bool {
 	}
 	s.terminals = map[string]*Terminal{}
 	s.order = nil
-	for _, t := range res.Terminals {
+	for _, t := range next {
 		if t != nil {
 			s.terminals[t.Address] = t
 			s.order = append(s.order, t.Address)
@@ -406,13 +436,16 @@ func (s *Session) refreshTerminals() {
 	if s.Core == nil {
 		return
 	}
+	s.mu.Lock()
+	gen := s.eventGen
+	s.mu.Unlock()
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	raw, err := s.Core.Call(ctx, "terminal.list", map[string]any{"all": true})
 	if err != nil {
 		return
 	}
-	if s.applySnapshot(raw) {
+	if s.applyPollSnapshot(raw, gen) {
 		s.changed()
 	} else {
 		// Git still needs periodic refresh even when no terminal changed.
@@ -431,6 +464,7 @@ func (s *Session) follow() {
 			}
 			continue
 		}
+		channel := s.subCh
 		buf := []byte{}
 		for {
 			item, ok := <-ch
@@ -452,6 +486,11 @@ func (s *Session) follow() {
 				}
 				break
 			}
+			// The core grants the event channel 1 MiB and sends nothing once
+			// it is spent. Return what was read, or after a few minutes of
+			// title and status events the stream goes quiet and only the
+			// slower terminal.list poll keeps the window current.
+			s.Core.Credit(channel, len(item.Data))
 			buf = append(buf, item.Data...)
 			for {
 				i := indexByte(buf, '\n')
@@ -537,6 +576,15 @@ func (s *Session) rereadDoc(machine string) { s.readDoc(machine) }
 func (s *Session) applyEvent(kind, address string, data json.RawMessage) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	changed := s.applyEventLocked(kind, address, data)
+	if changed {
+		s.eventGen++
+	}
+	return changed
+}
+
+// applyEventLocked applies the event with the model lock held.
+func (s *Session) applyEventLocked(kind, address string, data json.RawMessage) bool {
 	t := s.terminals[address]
 	if kind == "created" || kind == "restarted" {
 		var rec Terminal
