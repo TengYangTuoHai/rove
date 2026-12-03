@@ -259,26 +259,6 @@ func (msgs Messages) Idle() string {
 	return Catalog.Format(msgs.locale, "idle", nil)
 }
 
-// MarkAsDone says "Mark as done"
-// in the language the app shows.
-func MarkAsDone() string { return In(i18n.Locale()).MarkAsDone() }
-
-// MarkAsDone says "Mark as done"
-// in the language of msgs.
-func (msgs Messages) MarkAsDone() string {
-	return Catalog.Format(msgs.locale, "markAsDone", nil)
-}
-
-// MarkAsNotDone says "Mark as not done"
-// in the language the app shows.
-func MarkAsNotDone() string { return In(i18n.Locale()).MarkAsNotDone() }
-
-// MarkAsNotDone says "Mark as not done"
-// in the language of msgs.
-func (msgs Messages) MarkAsNotDone() string {
-	return Catalog.Format(msgs.locale, "markAsNotDone", nil)
-}
-
 // PlayASound says "Play a sound"
 // in the language the app shows.
 func PlayASound() string { return In(i18n.Locale()).PlayASound() }
@@ -357,16 +337,6 @@ func UnknownProject() string { return In(i18n.Locale()).UnknownProject() }
 // in the language of msgs.
 func (msgs Messages) UnknownProject() string {
 	return Catalog.Format(msgs.locale, "unknownProject", nil)
-}
-
-// Active says "Active"
-// in the language the app shows.
-func Active() string { return In(i18n.Locale()).Active() }
-
-// Active says "Active"
-// in the language of msgs.
-func (msgs Messages) Active() string {
-	return Catalog.Format(msgs.locale, "active", nil)
 }
 
 // On says "On"

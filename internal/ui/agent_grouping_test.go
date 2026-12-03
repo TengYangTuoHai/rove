@@ -165,14 +165,14 @@ func TestAgentGroupingKeepsPrioritySubAgentsAndRows(t *testing.T) {
 		}
 	}
 	tt.Frame()
-	for _, label := range []string{"Active", "Working"} {
-		if !tt.HasText(label) {
-			t.Errorf("status section %q missing", label)
-		}
+	if !tt.HasText("Working") {
+		t.Error("the working shelf's header is missing")
 	}
 	// Neither a pin nor a finished turn is a section of its own: the pin is
-	// no news, and a finished turn is a mark on the row it finished in.
-	for _, gone := range []string{"Pinned", "Done"} {
+	// no news, and a finished turn is a mark on the row it finished in. The
+	// agents in hand are the list itself, under the header that names them,
+	// so they get no header of their own.
+	for _, gone := range []string{"Pinned", "Done", "Active"} {
 		if tt.HasText(gone) {
 			t.Errorf("status section %q is still drawn: %q", gone, tt.Texts())
 		}
@@ -371,11 +371,11 @@ func TestAgentGroupingSettingsFallbackAndLocalization(t *testing.T) {
 	}
 }
 
-// TestAgentRowOffersItsDoneButtonOnHover draws the person's done button on the
-// row under the pointer, and offers to take a mark back while it stands. A
-// completion the program reported is already done, and a turn still running
-// has not finished: neither has a mark to make.
-func TestAgentRowOffersItsDoneButtonOnHover(t *testing.T) {
+// TestAgentRowClosesWithItsStatus keeps a row's status in the slot that ends
+// its title line, whatever the pointer does: the check a hover used to offer
+// is gone, and a turn the person marked reads as done by the dot its mark
+// leaves, as a completion the program reported does.
+func TestAgentRowClosesWithItsStatus(t *testing.T) {
 	RegisterFonts()
 	app := NewApp(&herdr.Session{}, ThemeByName("graphite"))
 	app.setLanguage("en")
@@ -386,43 +386,26 @@ func TestAgentRowOffersItsDoneButtonOnHover(t *testing.T) {
 		})
 	}, 300, 300)
 	tt.Frame()
-	if tt.HasText("Mark as done") || tt.HasText("Mark as not done") {
-		t.Fatalf("done button showing without the pointer: %q", tt.Texts())
-	}
+	before := tt.Texts()
 	tt.Move(40, 20)
 	tt.Frame()
-	if !tt.HasText("Mark as done") {
-		t.Fatalf("hovered row has no done button: %q", tt.Texts())
+	if after := tt.Texts(); !slices.Equal(before, after) {
+		t.Fatalf("the pointer changed the row's words from %q to %q", before, after)
 	}
-	// Pressing it is harmless even when the session holds no such
-	// terminal, as a test session does not.
-	if err := tt.Click("Mark as done"); err != nil {
-		t.Fatal(err)
+	for _, gone := range []string{"Mark as done", "Mark as not done"} {
+		if tt.HasText(gone) {
+			t.Fatalf("the row still offers %q: %q", gone, tt.Texts())
+		}
 	}
-	tt.Frame()
-	// A mark a person made stands in place of the status, and can be taken
-	// back without the pointer over it.
-	ag.Marked = true
+	// A mark the person left stands as a done turn, and the row still says
+	// nothing a pointer can press.
+	ag.Marked, ag.Status = true, "done"
 	tt.Move(1, 250)
 	tt.Frame()
-	if !tt.HasText("Mark as not done") || tt.HasText("Mark as done") {
-		t.Fatalf("marked row does not show its mark to take back: %q", tt.Texts())
-	}
-	// A turn still running has not finished, so it offers no mark to make.
-	ag.Marked, ag.Status = false, "working"
-	tt.Move(40, 20)
-	tt.Frame()
-	if tt.HasText("Mark as done") {
-		t.Fatalf("a working agent offers its done button: %q", tt.Texts())
-	}
-	// A finished agent has nothing to mark.
-	ag.Status = "done"
-	tt.Move(1, 250)
-	tt.Frame()
-	tt.Move(40, 20)
-	tt.Frame()
-	if tt.HasText("Mark as done") {
-		t.Fatalf("a done agent still offers its done button: %q", tt.Texts())
+	for _, gone := range []string{"Mark as done", "Mark as not done"} {
+		if tt.HasText(gone) {
+			t.Fatalf("a marked row still offers %q: %q", gone, tt.Texts())
+		}
 	}
 }
 

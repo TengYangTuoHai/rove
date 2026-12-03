@@ -351,10 +351,6 @@ type agentSectionDef struct {
 	label string
 }
 
-var agentTopSections = []agentSectionDef{
-	{agentActive, "Active"},
-}
-
 var agentShelfSections = []agentSectionDef{
 	{agentWorking, "Working"},
 }
@@ -385,19 +381,14 @@ func (a *App) agentGroups(c *ui.Context, list []*herdr.Agent, all []*herdr.Termi
 
 // agentStatusView draws T3 Code's two surfaces: the agents still in hand
 // scrolling above, and the working rows in a shelf held against the bottom.
-// An expanding shelf takes its room from the top, so it grows upward.
+// An expanding shelf takes its room from the top, so it grows upward. The
+// list of agents in hand needs no header of its own: it is the agents list,
+// under the header that already names it.
 func (a *App) agentStatusView(c *ui.Context, list []*herdr.Agent, all []*herdr.Terminal, places []*herdr.Space) {
 	groups, subs, projects := a.agentStatusGroups(list, all, places)
 	ui.Scroll(c).Grow(1).MinHeight(0).Children(func() {
 		ui.Column(c).FillWidth().PaddingX(8).Gap(2).Children(func() {
-			for _, sec := range agentTopSections {
-				mine := groups[sec.key]
-				if len(mine) == 0 {
-					continue
-				}
-				a.agentSectionHead(c, sec, len(mine), false, false)
-				a.agentStatusRows(c, mine, subs, projects)
-			}
+			a.agentStatusRows(c, groups[agentActive], subs, projects)
 		})
 	})
 	ui.Column(c).Shrink(0).FillWidth().Padding(0, 8, agentListInset, 8).Gap(2).Children(func() {
@@ -454,7 +445,7 @@ func attentionRank(word string) int {
 // as T3 Code's shelves are.
 func (a *App) agentShelf(c *ui.Context, sec agentSectionDef, mine []*herdr.Agent, subs map[string][]subRow, projects map[string]string) {
 	expanded := a.agentShelfExpanded(sec.key, len(mine))
-	a.agentSectionHead(c, sec, len(mine), true, expanded)
+	a.agentShelfHead(c, sec, len(mine), expanded)
 	if !expanded || len(mine) == 0 {
 		return
 	}
@@ -501,14 +492,14 @@ func (a *App) toggleAgentShelf(key string, expanded bool) {
 	a.settings.AgentsWorkingFold = fold
 }
 
-func (a *App) agentSectionHead(c *ui.Context, sec agentSectionDef, n int, shelf, expanded bool) {
+// agentShelfHead names a shelf: its word and count, and the chevron that
+// folds its rows away.
+func (a *App) agentShelfHead(c *ui.Context, sec agentSectionDef, n int, expanded bool) {
 	t := a.T
-	head := ui.Row(c).Height(30).FillWidth().PaddingX(8).Gap(6).AlignItems(ui.Center).Shrink(0)
-	if shelf {
-		head.Radius(6).Cursor(ui.CursorPointer)
-		if head.Hovered() {
-			head.Background(t.Hover)
-		}
+	head := ui.Row(c).Height(30).FillWidth().PaddingX(8).Gap(6).AlignItems(ui.Center).Shrink(0).
+		Radius(6).Cursor(ui.CursorPointer)
+	if head.Hovered() {
+		head.Background(t.Hover)
 	}
 	color := t.Dim
 	if sec.key == agentWorking {
@@ -518,16 +509,13 @@ func (a *App) agentSectionHead(c *ui.Context, sec agentSectionDef, n int, shelf,
 		ui.Text(c, a.tr(sec.label)).FontSize(a.fontSize(11)).FontWeight(500).TextColor(color)
 		ui.Text(c, itoa(n)).FontSize(a.fontSize(11)).TextColor(t.Dim)
 		ui.Spacer(c)
-		if !shelf {
-			return
-		}
 		icon := "chevron-right"
 		if expanded {
 			icon = "chevron-down"
 		}
 		a.icon(c, icon, 12, t.Dim)
 	})
-	if shelf && head.Clicked() {
+	if head.Clicked() {
 		a.toggleAgentShelf(sec.key, expanded)
 		a.Repaint()
 	}
@@ -835,23 +823,12 @@ func (a *App) agentRow(c *ui.Context, ag *herdr.Agent, project string) {
 		if ag.Status == "idle" && !ag.Focused {
 			color = t.Muted
 		}
-		status := func() {
-			// One mark closes the title line: the check a person gave a row,
-			// the one a hover offers in its place, else the status. Marks
-			// share one slot, so the name keeps its width as the pointer
-			// comes and goes instead of reflowing under it.
-			if ag.Marked || row.Hovered() && canMarkDone(ag) {
-				a.agentMarkSlot(c, func() { a.agentDoneButton(c, ag) })
-				return
-			}
-			a.agentStatusEnd(c, ag.Status)
-		}
 		if twoLines {
 			ui.Column(c).Grow(1).MinWidth(0).Children(func() {
 				top := ui.Row(c).Height(agentTitleLine).FillWidth().Gap(8).AlignItems(ui.Center)
 				top.Children(func() {
 					ui.Text(c, name).FontSize(a.fontSize(12.5)).TextColor(color).Grow(1).MinWidth(0).SingleLine()
-					status()
+					a.agentStatusEnd(c, ag.Status)
 				})
 				bottom := ui.Row(c).Height(agentMetaLine).FillWidth().Gap(8).AlignItems(ui.Center)
 				bottom.Children(func() {
@@ -874,7 +851,7 @@ func (a *App) agentRow(c *ui.Context, ag *herdr.Agent, project string) {
 		if ag.Machine != "" {
 			a.machineName(c, ag.Machine)
 		}
-		status()
+		a.agentStatusEnd(c, ag.Status)
 	})
 	if row.Clicked() {
 		a.S.FocusPane(ag.Pane)
@@ -882,8 +859,8 @@ func (a *App) agentRow(c *ui.Context, ag *herdr.Agent, project string) {
 }
 
 // The two lines of an agent row, and the slot that closes its title line:
-// a status mark and the check a hover puts in its place share one width, so
-// one title keeps the room the other leaves it.
+// every status closes in the same width, so a row keeps its title's room as
+// one word becomes another.
 const (
 	agentRowHeight float32 = 40
 	agentTitleLine float32 = 22
@@ -892,19 +869,16 @@ const (
 	// agentListInset is the air under the list's last row, between it and the
 	// footer's line.
 	agentListInset float32 = 6
-	// agentDoneBox holds the done check: the icon plus the same air on both
-	// sides, so it reads as centered in its own target.
-	agentDoneBox float32 = 16
 )
 
 // agentMarkSlot draws one mark in the slot that ends a row, against its right
-// edge, where the status and the check both sit.
+// edge, where the status sits.
 func (a *App) agentMarkSlot(c *ui.Context, mark func()) {
 	ui.Box(c).Width(agentMarkSlot).Shrink(0).AlignItems(ui.End).Justify(ui.Center).Children(mark)
 }
 
 // agentStatusEnd draws a row's status against its right edge: the small
-// marks share the slot, so a row keeps its width as one becomes another,
+// marks share one slot, so a row keeps its width from one word to the next,
 // while the pill that names itself takes the room it needs.
 func (a *App) agentStatusEnd(c *ui.Context, word string) {
 	if word == "blocked" {
@@ -912,46 +886,6 @@ func (a *App) agentStatusEnd(c *ui.Context, word string) {
 		return
 	}
 	a.agentMarkSlot(c, func() { a.agentStatus(c, word) })
-}
-
-// canMarkDone tells which rows offer the person's done check: a turn its
-// program reported is already done, and one still running has not finished
-// to be marked.
-func canMarkDone(ag *herdr.Agent) bool {
-	switch ag.Status {
-	case "working", "done":
-		return false
-	}
-	return true
-}
-
-// agentDoneButton calls an agent's turn done before its program says so, and
-// takes the mark back while it stands. A completion its program reported is
-// its own to give, so only a person's mark can be cleared here.
-func (a *App) agentDoneButton(c *ui.Context, ag *herdr.Agent) {
-	t := a.T
-	tip := a.tr("Mark as done")
-	icon := "circle-check"
-	color := t.Dim
-	if ag.Marked {
-		tip, icon, color = a.tr("Mark as not done"), "check", t.Done
-	}
-	// The box is the icon's own, a step in from the mark slot's width: the
-	// glyph sits in its middle however the slot ends.
-	b := ui.Box(c).Size(agentDoneBox, 18).Shrink(0).Radius(4).Center().
-		Label(tip).Tooltip(tip).Cursor(ui.CursorPointer)
-	if b.Hovered() {
-		b.Background(t.Hover)
-		if !ag.Marked {
-			color = t.Foreground
-		}
-	}
-	b.Children(func() {
-		a.icon(c, icon, 13, color)
-	})
-	if b.Clicked() {
-		a.S.MarkDone(ag.Address, !ag.Marked)
-	}
 }
 
 // machineName names the machine an agent runs on, beside its project: a

@@ -155,9 +155,10 @@ shelf held against the bottom. Active leads with the rows that wait on a
 person, then those merely in hand, and the finished turns last: a done row
 never pushes past a blocked one, however recent its turn was. Pinned rows
 have no section of their own, and neither do finished turns: a pin is no
-news, and a finished turn is a mark on the row it finished in. The Active
-header appears when its list has rows; Working always shows its count and
-folds/unfolds. The shelf opens itself as soon as it has a row to show — a person's fold,
+news, and a finished turn is a mark on the row it finished in. The agents in
+hand are the list itself, so they carry no header of their own; Working
+always shows its count and folds/unfolds. The shelf opens itself as soon as
+it has a row to show — a person's fold,
 kept in `settings.json` as `agents_working_fold` (`open`, `closed`, or absent
 for the shelf that opens itself), outlasts the rows it hides — and it grows
 upward, taking its room from the list above; its rows scroll within a 184 px
@@ -171,15 +172,14 @@ runs beside it and the project under the name. The title line h22 reads
 "space · detail" 12.5 (idle muted) and closes
 in one 20 px slot against the row's right edge, where one mark stands at a
 time: spinner 12 working, `Needs you` pill (h18 px6 radius5, blocked at 15 %
-alpha), 7 px ring idle, 7 px dot done, and the check a hover offers in their
-place (or the mark a person left, in the done color). A turn the program
-reported is already done, and one still running has not finished: neither
-offers the check. Marks share the slot's width, so hovering a row never
-reflows its name. The bottom line h14 starts under the name: the project
-10.5 muted at the left (the base name of the same
-cwd project grouping resolves, never a path) and, on another machine, the
-server mark 9 with its name at the right (10 muted, cut to one line, no chip
-of its own). Project grouping keeps the h26 row, its header carrying the same
+alpha), 7 px ring idle, 7 px dot done. The slot holds the status alone: a
+person marks a turn done through the terminal's label, and the dot says so,
+as it does for a completion the program reported. Every status closes in the
+same width, so a row never reflows as one word becomes another. The bottom
+line h14 starts under the name: the project 10.5 muted at the left (the base
+name of the same cwd project grouping resolves, never a path) and, on another
+machine, the server mark 9 with its name at the right (10 muted, cut to one
+line, no chip of its own). Project grouping keeps the h26 row, its header carrying the same
 mark and name. Empty text 12 dim:
 "No agent status yet. Agents show up here when they report their status.
 Older versions and agents inside tmux may not."
