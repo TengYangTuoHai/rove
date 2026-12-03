@@ -425,3 +425,33 @@ func TestAgentRowOffersItsDoneButtonOnHover(t *testing.T) {
 		t.Fatalf("a done agent still offers its done button: %q", tt.Texts())
 	}
 }
+
+// TestAgentListKeepsItsLastRowOffTheFooter draws the working shelf alone in a
+// column: its last row ends the inset off the bottom, so the list reads as a
+// group of its own above the footer's line rather than running into it.
+func TestAgentListKeepsItsLastRowOffTheFooter(t *testing.T) {
+	RegisterFonts()
+	app := NewApp(&herdr.Session{}, ThemeByName("graphite"))
+	list := []*herdr.Agent{{Address: "work-one", Title: "work one", Status: "working", Focused: true}}
+	tt := myui.NewTester(func(c *myui.Context) {
+		myui.Column(c).Size(268, 300).Background(app.T.Chrome).Children(func() {
+			app.agentStatusView(c, list, nil, nil)
+		})
+	}, 300, 320)
+	tt.Frame()
+	img := tt.Image()
+	chrome := app.T.Chrome
+	bottom := -1
+	for y := 299; y >= 0; y-- {
+		if p := img.RGBAAt(20, y); p.R != chrome.R || p.G != chrome.G || p.B != chrome.B {
+			bottom = y
+			break
+		}
+	}
+	if bottom < 0 {
+		t.Fatal("the shelf's row is not drawn")
+	}
+	if want := 300 - int(agentListInset) - 1; bottom != want {
+		t.Errorf("the shelf's row ends at %v, want %v: %v px off the list's bottom", bottom, want, agentListInset)
+	}
+}

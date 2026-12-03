@@ -399,8 +399,8 @@ func TestSubAgentRowIsIndentedUnderItsParent(t *testing.T) {
 	if !ok {
 		t.Fatal("the sub-agent's row is not drawn")
 	}
-	if name.Y-parent.Y != 46 {
-		t.Errorf("the sub-agent's row starts %v below its parent's, want 46: 44 px parent rows with the 2 px gap", name.Y-parent.Y)
+	if want := agentRowHeight + 2; name.Y-parent.Y != want {
+		t.Errorf("the sub-agent's row starts %v below its parent's, want %v: %v px parent rows with the 2 px gap", name.Y-parent.Y, want, agentRowHeight)
 	}
 	if name.X <= parent.X {
 		t.Errorf("the sub-agent's name starts at %v, not indented past the parent's at %v", name.X, parent.X)
@@ -529,7 +529,7 @@ func TestAgentRowTilesFollowTheirProgram(t *testing.T) {
 			// The tile starts at the row's 8 px inset and centers on the
 			// two-line row; the logo's ink is counted over the whole tile.
 			tileX := 8
-			tileY := int((44 - sideTileHeight) / 2)
+			tileY := int((agentRowHeight - sideTileHeight) / 2)
 			if back := img.RGBAAt(tileX+2, tileY+int(sideTileHeight/2)); !tc.back(back) {
 				t.Errorf("tile background = %v, want the program's own color", back)
 			}
@@ -566,7 +566,7 @@ func TestAgentRowCentersItsProgramTile(t *testing.T) {
 	tt.Frame()
 	img := tt.Image()
 	top, bottom := -1, -1
-	for y := 0; y < 44; y++ {
+	for y := 0; y < int(agentRowHeight); y++ {
 		p := img.RGBAAt(10, y)
 		if p.R > 235 && p.G > 235 && p.B > 235 {
 			if top < 0 {
@@ -578,9 +578,9 @@ func TestAgentRowCentersItsProgramTile(t *testing.T) {
 	if top < 0 {
 		t.Fatal("the program tile is not drawn")
 	}
-	// The tile centers on the 44 px row. Its fill starts a pixel inside the
-	// box, under the border, and ends a pixel above the bottom one.
-	if want := int((44-sideTileHeight)/2) + 1; top != want {
+	// The tile centers on the two-line row. Its fill starts a pixel inside
+	// the box, under the border, and ends a pixel above the bottom one.
+	if want := int((agentRowHeight-sideTileHeight)/2) + 1; top != want {
 		t.Errorf("the program tile starts at %v, want the centered tile top at %v", top, want)
 	}
 	if got := bottom - top + 1; got != int(sideTileHeight)-2 {

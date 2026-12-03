@@ -281,7 +281,7 @@ func (a *App) agents(c *ui.Context) {
 		}
 		if a.settings.AgentsGrouping == agentsByProject {
 			ui.Scroll(c).Grow(1).Children(func() {
-				ui.Column(c).FillWidth().PaddingX(8).Gap(2).Children(func() {
+				ui.Column(c).FillWidth().Padding(0, 8, agentListInset, 8).Gap(2).Children(func() {
 					a.agentGroups(c, list, a.S.Terminals(), a.S.Places())
 				})
 			})
@@ -400,7 +400,7 @@ func (a *App) agentStatusView(c *ui.Context, list []*herdr.Agent, all []*herdr.T
 			}
 		})
 	})
-	ui.Column(c).Shrink(0).FillWidth().PaddingX(8).Gap(2).Children(func() {
+	ui.Column(c).Shrink(0).FillWidth().Padding(0, 8, agentListInset, 8).Gap(2).Children(func() {
 		for _, sec := range agentShelfSections {
 			a.agentShelf(c, sec, groups[sec.key], subs, projects)
 		}
@@ -812,7 +812,7 @@ func (a *App) agentRow(c *ui.Context, ag *herdr.Agent, project string) {
 	if twoLines {
 		// The tile centers on the whole two-line row, so a row reads as one
 		// item: its program beside the name, the project under both.
-		row.Height(44).Padding(2, 8, 2, 8)
+		row.Height(agentRowHeight).Padding(2, 8, 2, 8)
 	} else {
 		row.Height(26).PaddingX(8)
 	}
@@ -885,9 +885,13 @@ func (a *App) agentRow(c *ui.Context, ag *herdr.Agent, project string) {
 // a status mark and the check a hover puts in its place share one width, so
 // one title keeps the room the other leaves it.
 const (
+	agentRowHeight float32 = 40
 	agentTitleLine float32 = 22
-	agentMetaLine  float32 = 18
+	agentMetaLine  float32 = 14
 	agentMarkSlot  float32 = 20
+	// agentListInset is the air under the list's last row, between it and the
+	// footer's line.
+	agentListInset float32 = 6
 	// agentDoneBox holds the done check: the icon plus the same air on both
 	// sides, so it reads as centered in its own target.
 	agentDoneBox float32 = 16

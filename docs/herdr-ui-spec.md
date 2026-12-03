@@ -163,17 +163,19 @@ for the shelf that opens itself), outlasts the rows it hides — and it grows
 upward, taking its room from the list above; its rows scroll within a 184 px
 cap. Headers
 h30 `px8 pt8` 11 medium colored by status with a count; status rows are two
-lines h44 `px8 radius8` 2 px apart. A 20×16 app tile, a rounded rectangle in
-the program's brand color around its logo, centers at the left of the whole
-row, on both of its lines: the name runs beside it and the project under the
-name. The title line h22 reads "space · detail" 12.5 (idle muted) and closes
+lines h40 `px8 radius8` 2 px apart. The list keeps its last row 6 px off the
+footer's line, so the shelf reads as a group of its own above the divider. A
+20×16 app tile, a rounded rectangle in the program's brand color around its
+logo, centers at the left of the whole row, on both of its lines: the name
+runs beside it and the project under the name. The title line h22 reads
+"space · detail" 12.5 (idle muted) and closes
 in one 20 px slot against the row's right edge, where one mark stands at a
 time: spinner 12 working, `Needs you` pill (h18 px6 radius5, blocked at 15 %
 alpha), 7 px ring idle, 7 px dot done, and the check a hover offers in their
 place (or the mark a person left, in the done color). A turn the program
 reported is already done, and one still running has not finished: neither
 offers the check. Marks share the slot's width, so hovering a row never
-reflows its name. The bottom line h18 starts under the name: the project
+reflows its name. The bottom line h14 starts under the name: the project
 10.5 muted at the left (the base name of the same
 cwd project grouping resolves, never a path) and, on another machine, the
 server mark 9 with its name at the right (10 muted, cut to one line, no chip
