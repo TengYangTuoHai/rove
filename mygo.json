@@ -1,7 +1,7 @@
 {
   "name": "Rove",
   "identifier": "dev.rove.app",
-  "version": "0.1.5-preview.1",
+  "version": "0.1.6-preview.1",
   "out": "build",
   "icon": "resources/icon.png",
   "linux": {
