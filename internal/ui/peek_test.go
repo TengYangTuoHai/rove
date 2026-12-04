@@ -17,7 +17,7 @@ import (
 func peekWindow(t *testing.T, app *App) *myui.Tester {
 	t.Helper()
 	app.W, app.H = 1280, 820
-	tt := myui.NewTester(func(c *myui.Context) { app.overlays(c) }, 1280, 820)
+	tt := myui.NewTester(func(c *myui.Context) { app.drawDialogs(c) }, 1280, 820)
 	tt.Frame()
 	return tt
 }

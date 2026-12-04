@@ -40,7 +40,7 @@ func peekScrollFixture(tb testing.TB, popup bool, scale float32, theme string) (
 	tt := myui.NewTester(func(c *myui.Context) {
 		myui.Box(c).Fill().Background(app.T.Canvas)
 		if popup {
-			app.overlays(c)
+			app.drawDialogs(c)
 		} else {
 			// The pane header is 4 DIPs shorter than the peek's header.
 			myui.Column(c).Width(app.W * 0.8).Height(app.H*0.8 + 4).

@@ -68,13 +68,6 @@ func (a *App) expireToast(id uint64) {
 	a.mu.Unlock()
 }
 
-// PaletteState is the command palette's search and selection.
-type PaletteState struct {
-	Query string
-	At    int
-	open  bool
-}
-
 // PromptState is a dialog that asks for a name.
 type PromptState struct {
 	Title   string
@@ -177,12 +170,13 @@ type pickerState struct {
 	Query string
 }
 
-// isOverlay reports whether a panel is over the window.
-func (a *App) isOverlay() bool { return a.overlay != "" }
+// isOverlay reports whether something covers the window's own content:
+// one of the app's overlays, the command palette or a close confirmation.
+func (a *App) isOverlay() bool { return a.overlay != "" || a.palette.Open || a.closeAsk }
 
 // Run runs one of the app's commands by name, with an optional value.
 func (a *App) Run(action string) {
-	if a.overlay == "close-confirm" && action != "overlay.close" {
+	if a.closeAsk && action != "overlay.close" {
 		return
 	}
 	name, value := action, ""
@@ -252,7 +246,7 @@ func (a *App) Run(action string) {
 			a.toggleSidebar()
 		}
 	case "app.palette":
-		a.ToggleOverlay("palette")
+		a.TogglePalette()
 	case "app.settings":
 		a.settings.Section = value
 		if a.settings.Section == "" {
@@ -369,13 +363,33 @@ func (a *App) quit() {
 	}
 }
 
-// OpenOverlay shows one of the app's overlays.
-func (a *App) OpenOverlay(name string) {
-	a.overlay = name
-	if name == "palette" {
-		a.palette.Query = ""
-		a.palette.At = 0
+// openPalette shows the command palette, over everything else.
+func (a *App) openPalette() {
+	a.CloseOverlay()
+	a.palette.Open = true
+	a.palette.Query = ""
+	a.Repaint()
+}
+
+// closePalette hides the command palette.
+func (a *App) closePalette() {
+	a.palette.Open = false
+	a.Repaint()
+}
+
+// TogglePalette shows the command palette, or hides it when it is showing.
+func (a *App) TogglePalette() {
+	if a.palette.Open {
+		a.closePalette()
+		return
 	}
+	a.openPalette()
+}
+
+// OpenOverlay shows one of the app's overlays, in place of the palette.
+func (a *App) OpenOverlay(name string) {
+	a.palette.Open = false
+	a.overlay = name
 	if name == "settings" {
 		a.settings.SearchOpen = false
 		a.settings.Search = ""
@@ -395,10 +409,12 @@ func (a *App) ToggleOverlay(name string) {
 
 // CloseOverlay closes the overlay on top.
 func (a *App) CloseOverlay() {
+	a.palette.Open = false
 	if a.overlay == "settings" {
 		a.settings.KeyAction, a.settings.KeyError = "", ""
 	}
-	if a.overlay == "close-confirm" {
+	if a.closeAsk {
+		a.closeAsk = false
 		a.closing = closeState{}
 	}
 	if a.overlay == "peek" {

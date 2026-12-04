@@ -98,7 +98,7 @@ func TestPaneHeaderFocusAndActions(t *testing.T) {
 				myui.Column(c).Width(width).Children(func() { app.paneHeader(c, pane) })
 			}
 		}
-		app.overlays(c)
+		app.drawDialogs(c)
 	}, 500, 280)
 	tt.Frame()
 	tt.Move(80, 12)

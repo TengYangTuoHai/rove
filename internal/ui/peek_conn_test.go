@@ -85,7 +85,7 @@ func TestPeekFirstSnapshotFitsPopup(t *testing.T) {
 			tt := myui.NewTester(func(c *myui.Context) {
 				c.SetZoom(tc.zoom)
 				if show {
-					app.overlays(c)
+					app.drawDialogs(c)
 				}
 			}, 1280, 820)
 			tt.SetScale(tc.scale)

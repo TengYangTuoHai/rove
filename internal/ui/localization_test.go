@@ -3,6 +3,7 @@ package ui
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	myui "github.com/egoist/mygo/ui"
@@ -73,20 +74,22 @@ func TestLocalizationPreservesUserTitles(t *testing.T) {
 func TestLocalizedSearchKeepsActions(t *testing.T) {
 	a := NewApp(nil, ThemeByName("graphite"))
 	a.setLanguage("ja")
-	for _, q := range []string{"設定", "settings"} {
-		a.palette.Query = q
-		found := false
-		for _, row := range a.paletteRows() {
-			if row.Action == "app.settings" {
-				found = true
-				if row.Title != "設定" {
-					t.Errorf("localized title=%q", row.Title)
-				}
-			}
+	found := false
+	for _, item := range a.paletteItems() {
+		if item.ID != "app.settings" {
+			continue
 		}
-		if !found {
-			t.Errorf("no settings command for %q", q)
+		found = true
+		if item.Title != "設定" {
+			t.Errorf("localized title=%q", item.Title)
 		}
+		// A person may still search an English word for it.
+		if !strings.Contains(strings.ToLower(item.Keywords), "settings") {
+			t.Errorf("english keywords lost: %q", item.Keywords)
+		}
+	}
+	if !found {
+		t.Error("no settings command in the palette")
 	}
 	for _, q := range []string{"言語", "language"} {
 		a.settings.Search = q
@@ -140,6 +143,23 @@ func TestLanguageSwitchRendersImmediately(t *testing.T) {
 	}
 }
 
+// TestCommandPaletteSearchesLocalizedTitles types the Japanese title, which
+// the palette matches without a translation of its own.
+func TestCommandPaletteSearchesLocalizedTitles(t *testing.T) {
+	RegisterFonts()
+	a := NewApp(&herdr.Session{}, ThemeByName("graphite"))
+	a.setLanguage("ja")
+	a.openPalette()
+	tt := myui.NewTester(a.View, 900, 640)
+	tt.SetFocused(true)
+	tt.Frame()
+	tt.Type("設定")
+	tt.Frame()
+	if !tt.HasText("設定") {
+		t.Fatalf("no command for a localized query: %v", tt.Texts())
+	}
+}
+
 func TestLocalizedScreens(t *testing.T) {
 	RegisterFonts()
 	for _, locale := range []string{"en", "zh", "ja"} {
@@ -154,7 +174,9 @@ func TestLocalizedScreens(t *testing.T) {
 					a.settings.Section = surface
 				case "close":
 					a.closing = closeState{kind: "tab", names: []string{"user-program"}}
-					a.OpenOverlay("close-confirm")
+					a.closeAsk = true
+				case "palette":
+					a.openPalette()
 				default:
 					a.OpenOverlay(surface)
 				}

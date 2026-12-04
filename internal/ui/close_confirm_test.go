@@ -63,7 +63,7 @@ func newCloseConfirmTest(t *testing.T, theme string, width int) (*App, *myui.Tes
 	a := NewApp(&herdr.Session{}, ThemeByName(theme))
 	closed := new(int)
 	a.closing = closeState{kind: "pane", names: []string{"claude"}, run: func() { *closed++ }}
-	a.OpenOverlay("close-confirm")
+	a.closeAsk = true
 	tt := myui.NewTester(a.View, width, 600)
 	tt.SetFocused(true)
 	tt.Frame()
@@ -106,7 +106,7 @@ func TestCloseConfirmInteractions(t *testing.T) {
 				t.Fatalf("closed %d times, want %d", *closed, want)
 			}
 			if action == "backdrop" || action == "repeat shortcut" {
-				if a.overlay != "close-confirm" {
+				if !a.closeAsk {
 					t.Fatal("dialog lost the pending close")
 				}
 			} else if a.overlay != "" || a.closing.run != nil {
@@ -120,7 +120,7 @@ func TestCloseConfirmKeepsTerminalKeyboard(t *testing.T) {
 	f := newPaneFocusTest(t)
 	f.tt.Frame()
 	f.app.closing = closeState{kind: "pane", names: []string{"claude"}, run: func() { t.Fatal("unexpected close") }}
-	f.app.OpenOverlay("close-confirm")
+	f.app.closeAsk = true
 	f.tt.Frame()
 	f.tt.Type("pending")
 	f.tt.Frame()

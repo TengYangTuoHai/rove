@@ -17,7 +17,7 @@ type closeState struct {
 // requestClose keeps the original target while the person decides, even if
 // another window changes the active tab in the shared document meanwhile.
 func (a *App) requestClose(command, target string) {
-	if a.overlay == "close-confirm" {
+	if a.closeAsk {
 		return
 	}
 	spaces := a.S.Places()
@@ -35,8 +35,10 @@ func (a *App) requestClose(command, target string) {
 		st.run()
 		return
 	}
+	a.CloseOverlay()
 	a.closing = st
-	a.OpenOverlay("close-confirm")
+	a.closeAsk = true
+	a.Repaint()
 }
 
 func closeWarnings(command, target string, spaces []*herdr.Space, terminal func(string) *herdr.Terminal) []string {
@@ -97,35 +99,35 @@ func (a *App) closeTarget(command, target string) {
 
 func (a *App) confirmClose() {
 	st := a.closing
-	a.CloseOverlay()
+	a.closeAsk = false
+	a.closing = closeState{}
 	if st.run != nil {
 		st.run()
 	}
 }
 
-func (a *App) closeConfirmOverlay(c *ui.Context) {
-	t := a.T
+// closeConfirm asks whether to close what a running program would end.
+// Escape cancels, as Cancel does, and a click outside the dialog is no
+// answer either.
+func (a *App) closeConfirm(c *ui.Context) {
+	if !a.closeAsk {
+		return
+	}
 	st := a.closing
-	width := min(float32(440), a.W-32)
-	panel := a.card(c, width, 210).Absolute().Top((a.H - 210) / 2).Left((a.W - width) / 2).Padding(20).Gap(12)
-	panel.Children(func() {
-		ui.Text(c, a.tr("Close %s?", a.tr(st.kind))).FontSize(a.fontSize(15)).FontWeight(600).TextColor(t.Foreground)
-		detail := a.tr("A program is still running in this terminal. Closing will end it.")
-		if len(st.names) > 1 {
-			detail = a.tr("Programs are still running in %d terminals. Closing this %s will end them.", len(st.names), a.tr(st.kind))
-		}
-		ui.Text(c, detail).FontSize(a.fontSize(12.5)).TextColor(t.Muted).Wrap()
-		ui.Text(c, strings.Join(st.names, ", ")).FontSize(a.fontSize(12)).TextColor(t.Dim).MaxWidth(width - 40).Ellipsis("…")
-		ui.Spacer(c)
-		ui.Row(c).FillWidth().Gap(8).Justify(ui.End).Children(func() {
-			cancel := ui.Button(c, a.tr("Cancel")).AutoFocus()
-			if cancel.Clicked() {
-				a.CloseOverlay()
-			}
-			close := ui.PrimaryButton(c, a.tr("Close %s", a.tr(st.kind)))
-			if close.Clicked() {
-				a.confirmClose()
-			}
-		})
-	})
+	detail := a.tr("A program is still running in this terminal. Closing will end it.")
+	if len(st.names) > 1 {
+		detail = a.tr("Programs are still running in %d terminals. Closing this %s will end them.", len(st.names), a.tr(st.kind))
+	}
+	switch ui.AlertDialogWith(c, &a.closeAsk, a.tr("Close %s?", a.tr(st.kind)),
+		detail+" ("+strings.Join(st.names, ", ")+")",
+		ui.AlertButton{Label: a.tr("Cancel")},
+		ui.AlertButton{Label: a.tr("Close %s", a.tr(st.kind)), Destructive: true},
+	) {
+	case 0: // Cancel keeps everything as it is.
+		a.closing = closeState{}
+	case 1:
+		a.confirmClose()
+	case ui.AlertDismissed:
+		a.closing = closeState{}
+	}
 }
