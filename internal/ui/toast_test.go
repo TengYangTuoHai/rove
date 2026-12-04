@@ -21,7 +21,7 @@ func TestToastCanBeDismissedFromItsCloseButton(t *testing.T) {
 	app := NewApp(&herdr.Session{}, ThemeByName("graphite"))
 	app.W, app.H = 800, 600
 	app.toast("Cannot show the terminal", "t1 has finished", "error")
-	tt := myui.NewTester(func(c *myui.Context) { app.overlays(c) }, 800, 600)
+	tt := myui.NewTester(func(c *myui.Context) { app.drawDialogs(c) }, 800, 600)
 	tt.Frame()
 	close, ok := tt.Find("Dismiss notification")
 	if !ok {

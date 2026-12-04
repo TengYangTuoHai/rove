@@ -15,6 +15,7 @@ import (
 	"github.com/egoist/mygo/plugins/terminal"
 	"github.com/egoist/mygo/transfer"
 	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/command"
 
 	"rove/internal/herdr"
 	"rove/internal/i18n"
@@ -120,21 +121,24 @@ type App struct {
 	peek peekState
 	find findState
 
-	palette PaletteState
+	palette command.State
 	notes   []Toast
 
 	autoInstall     atomic.Bool
 	backgroundCheck atomic.Bool
 	updates         *updater.Checker
-	closing         closeState
-	prompt          PromptState
-	settings        settingsState
-	alerts          alertState
-	picker          pickerState
-	menuItems       []MenuItem
-	menuTitle       string
-	menuX           float32
-	menuY           float32
+	// closeAsk shows the close confirmation, and closing is the close it
+	// would run.
+	closeAsk  bool
+	closing   closeState
+	prompt    PromptState
+	settings  settingsState
+	alerts    alertState
+	picker    pickerState
+	menuItems []MenuItem
+	menuTitle string
+	menuX     float32
+	menuY     float32
 
 	panel         string
 	files         filesPanel
@@ -242,7 +246,7 @@ func (a *App) View(c *ui.Context) {
 		}
 		a.work(c)
 	})
-	a.overlays(c)
+	a.drawDialogs(c)
 	if a.paneDirty && !a.paneDrag {
 		// Persist once after release. A slow core or another document write
 		// must not hold up input and painting on the UI thread.
@@ -898,7 +902,7 @@ func (a *App) tab(c *ui.Context, tab *herdr.Tab, active bool) ui.Element {
 	if name == "" || (strings.HasPrefix(name, "tb") && len(name) > 12) {
 		name = a.tr("Terminal")
 	}
-	row := ui.Row(c).Key(tab.ID).Height(29).PaddingX(10).Gap(7).Radius(7).AlignItems(ui.Center).Border(1, t.Chrome).Shrink(1)
+	row := ui.Row(c.Key(tab.ID)).Height(29).PaddingX(10).Gap(7).Radius(7).AlignItems(ui.Center).Border(1, t.Chrome).Shrink(1)
 	row.Background(t.Chrome)
 	color := t.Muted
 	if active {
@@ -1417,7 +1421,7 @@ func (a *App) terminalView(c *ui.Context, p herdr.PaneInfo) {
 		a.focusTerm = term
 		a.focusRetry[key] = 10
 		view.Focus()
-	} else if p.Focused && a.focusTerm == term && a.focusRetry[key] > 0 && !view.Focused() {
+	} else if p.Focused && !a.isOverlay() && a.focusTerm == term && a.focusRetry[key] > 0 && !view.Focused() {
 		// A focus request made while a remote terminal was still attaching can
 		// land in a frame the window discards. Ask again for a short while,
 		// then leave the focus wherever the person put it.
@@ -1761,7 +1765,7 @@ func (a *App) statusBar(c *ui.Context) {
 			ui.Spacer(c)
 			hint := ui.Text(c, a.paletteHint()).FontSize(a.fontSize(11.8)).TextColor(t.Dim)
 			if hint.Clicked() {
-				a.OpenOverlay("palette")
+				a.openPalette()
 			}
 		})
 	})

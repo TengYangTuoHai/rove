@@ -149,7 +149,7 @@ func TestTerminalFindFocusAcrossPanesAndOverlay(t *testing.T) {
 	f.typeInto(t, 1, "second")
 	f.selectPane(0)
 	f.typeInto(t, 0, "first")
-	f.app.OpenOverlay("palette")
+	f.app.openPalette()
 	f.tt.Frame()
 	f.app.CloseOverlay()
 	f.tt.Frame()

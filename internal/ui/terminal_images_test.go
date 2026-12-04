@@ -38,7 +38,7 @@ func TestTerminalImagesInPaneAndPeek(t *testing.T) {
 			}
 			tt := myui.NewTester(func(c *myui.Context) {
 				if surface == "peek" {
-					app.overlays(c)
+					app.drawDialogs(c)
 				} else {
 					app.terminalView(c, herdr.PaneInfo{Pane: "image-pane", Terminal: "t1", Focused: true})
 				}

@@ -6,6 +6,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/command"
 
 	"rove/internal/herdr"
 )
@@ -80,56 +81,48 @@ func keroThemeCommands() []paletteCommand {
 // paletteGroupOrder is the palette's grouping.
 var paletteGroupOrder = []string{"Tab", "Pane", "Space", "Layout", "Terminal", "Agent", "Window", "App"}
 
-// paletteRows returns the entries matching the query, in order.
-func (a *App) paletteRows() []paletteCommand {
+// paletteItems is what the command palette offers, in the order it shows
+// them: the groups in turn, each command with the name, the group and the
+// key Rove gives it.
+func (a *App) paletteItems() []command.Item {
 	commands := make([]paletteCommand, len(paletteCommands))
-	for i, command := range paletteCommands {
-		command.Keyword += " " + command.Title + " " + command.Group
-		if strings.HasPrefix(command.Title, "Theme: ") {
-			command.Title = a.tr("Theme: %s", strings.TrimPrefix(command.Title, "Theme: "))
+	for i, c := range paletteCommands {
+		// The English name and group stay searchable in any language.
+		c.Keyword += " " + c.Title + " " + c.Group
+		if strings.HasPrefix(c.Title, "Theme: ") {
+			c.Title = a.tr("Theme: %s", strings.TrimPrefix(c.Title, "Theme: "))
 		} else {
-			command.Title = a.tr(command.Title)
+			c.Title = a.tr(c.Title)
 		}
-		command.Group = a.tr(command.Group)
-		commands[i] = command
+		c.Group = a.tr(c.Group)
+		commands[i] = c
 	}
-	q := strings.ToLower(strings.TrimSpace(a.palette.Query))
-	if q == "" {
-		var out []paletteCommand
-		for _, group := range paletteGroupOrder {
-			for _, cmd := range commands {
-				if cmd.Group == a.tr(group) {
-					out = append(out, cmd)
-				}
+	items := make([]command.Item, 0, len(commands))
+	for _, group := range paletteGroupOrder {
+		for _, c := range commands {
+			if c.Group != a.tr(group) {
+				continue
 			}
-		}
-		return out
-	}
-	q = strings.ReplaceAll(q, " ", "")
-	type scored struct {
-		cmd   paletteCommand
-		score int
-	}
-	var hits []scored
-	for _, cmd := range commands {
-		if score, ok := fuzzyScore(q, strings.ToLower(cmd.Title)); ok {
-			hits = append(hits, scored{cmd, score + 10})
-			continue
-		}
-		if score, ok := fuzzyScore(q, strings.ToLower(cmd.Group+" "+cmd.Title+" "+cmd.Keyword)); ok {
-			hits = append(hits, scored{cmd, score})
+			items = append(items, command.Item{
+				ID:       c.Action,
+				Title:    c.Title,
+				Detail:   c.Group,
+				Keywords: c.Keyword,
+				Shortcut: paletteShortcut(c.Action),
+			})
 		}
 	}
-	for i := 1; i < len(hits); i++ {
-		for j := i; j > 0 && hits[j].score > hits[j-1].score; j-- {
-			hits[j], hits[j-1] = hits[j-1], hits[j]
-		}
+	return items
+}
+
+// paletteShortcut is the key the palette draws for an action, as the app
+// binds it.
+func paletteShortcut(action string) command.Shortcut {
+	mods, key, ok := parseBinding(KeyFor(action))
+	if !ok {
+		return command.Shortcut{}
 	}
-	out := make([]paletteCommand, len(hits))
-	for i, h := range hits {
-		out[i] = h.cmd
-	}
-	return out
+	return command.Shortcut{Mods: mods, Key: key}
 }
 
 // fuzzyScore matches the letters of q in order in text.
@@ -159,6 +152,14 @@ func fuzzyScore(q, text string) (int, bool) {
 	return score, true
 }
 
+// drawDialogs draws what covers the window's own content: the app's
+// overlays, the command palette and a close confirmation.
+func (a *App) drawDialogs(c *ui.Context) {
+	a.overlays(c)
+	a.commandPalette(c)
+	a.closeConfirm(c)
+}
+
 // overlays draws the toast stack and whatever panel is over the window.
 func (a *App) overlays(c *ui.Context) {
 	defer a.toasts(c)
@@ -168,11 +169,6 @@ func (a *App) overlays(c *ui.Context) {
 	ui.Overlay(c, func() {
 		backdrop := ui.Box(c).Absolute().Fill()
 		switch a.overlay {
-		case "palette":
-			if backdrop.Clicked() {
-				a.CloseOverlay()
-			}
-			a.paletteOverlay(c)
 		case "welcome":
 			a.welcomeOverlay(c)
 		case "machine-add":
@@ -210,9 +206,6 @@ func (a *App) overlays(c *ui.Context) {
 				a.CloseOverlay()
 			}
 			a.contextMenuOverlay(c)
-		case "close-confirm":
-			backdrop.Background(ui.RGBA(0, 0, 0, 0.35))
-			a.closeConfirmOverlay(c)
 		case "prompt":
 			backdrop.Background(ui.RGBA(0, 0, 0, 0.25))
 			a.promptOverlay(c)
@@ -247,104 +240,16 @@ func (a *App) card(c *ui.Context, width, height float32) ui.Element {
 		Border(1, t.Border).Shadow(0, 24, 60, 0, ui.RGBA(0, 0, 0, 0.45)).Clip()
 }
 
-// paletteOverlay is the command palette: a search line and every command.
-func (a *App) paletteOverlay(c *ui.Context) {
-	t := a.T
-	rows := a.paletteRows()
-	if a.palette.At >= len(rows) {
-		a.palette.At = maxInt(0, len(rows)-1)
+// commandPalette is the searchable list of every command, over the window.
+// It draws its own scrim, so it is not one of the app's overlays.
+func (a *App) commandPalette(c *ui.Context) {
+	a.palette.Label = a.tr("commands")
+	a.palette.Placeholder = a.tr("Type a command…")
+	a.palette.Width = 620
+	a.palette.Height = min(a.H*0.6, 460)
+	if id, chosen := command.Palette(c, &a.palette, a.paletteItems()); chosen {
+		a.Run(id)
 	}
-	width, height := float32(620), a.H*0.85
-	panel := a.card(c, width, height).Absolute().Top(60).Left((a.W - width) / 2).Padding(18).Gap(10)
-	panel.Children(func() {
-		field := ui.Row(c).Height(36).PaddingX(10).Gap(10).Radius(9).Border(1, t.Accent).Background(t.Background).AlignItems(ui.Center)
-		field.Children(func() {
-			a.icon(c, "command", 16, t.Dim)
-			input := ui.TextInputBase(c, &a.palette.Query).Grow(1).FontSize(a.fontSize(12.8)).TextColor(t.Foreground).
-				Placeholder(a.tr("Type a command…")).AutoFocus()
-			input.HandleInput(func(ev ui.InputEvent) bool {
-				if ev.Kind != ui.InputKeyDown {
-					return false
-				}
-				switch ev.Key {
-				case ui.KeyDown:
-					a.palette.At = minInt(a.palette.At+1, len(rows)-1)
-					a.Repaint()
-					return true
-				case ui.KeyUp:
-					a.palette.At = maxInt(a.palette.At-1, 0)
-					a.Repaint()
-					return true
-				}
-				return false
-			})
-			if input.Submitted() && len(rows) > 0 {
-				a.CloseOverlay()
-				a.Run(rows[a.palette.At].Action)
-			}
-			ui.Text(c, "Esc").FontSize(a.fontSize(11)).TextColor(t.Dim)
-		})
-		if len(rows) == 0 {
-			ui.Box(c).Padding(16, 0, 14, 0).Children(func() {
-				ui.Text(c, a.tr("Nothing matches %q.", a.palette.Query)).FontSize(a.fontSize(13)).TextColor(t.Dim)
-			})
-			return
-		}
-		ui.Scroll(c).Grow(1).Children(func() {
-			ui.Column(c).FillWidth().Children(func() {
-				last := ""
-				for i, cmd := range rows {
-					if a.palette.Query == "" && cmd.Group != last {
-						last = cmd.Group
-						ui.Row(c).Height(26).FillWidth().Padding(0, 14, 4, 14).AlignItems(ui.End).Children(func() {
-							ui.Text(c, cmd.Group).FontSize(a.fontSize(11)).FontWeight(600).TextColor(t.Dim)
-						})
-					}
-					row := ui.Row(c).Height(32).FillWidth().MarginX(6).PaddingX(10).Gap(10).Radius(7).AlignItems(ui.Center)
-					if i == a.palette.At {
-						row.Background(t.Selected)
-					} else if row.Hovered() {
-						row.Background(t.Hover)
-					}
-					row.Cursor(ui.CursorPointer)
-					row.Children(func() {
-						ui.Text(c, cmd.Title).FontSize(a.fontSize(12.8)).TextColor(t.Foreground).Grow(1).Ellipsis("…")
-						if a.palette.Query != "" {
-							ui.Text(c, cmd.Group).FontSize(a.fontSize(11.5)).TextColor(t.Dim)
-						}
-						if keys := KeyFor(cmd.Action); keys != "" {
-							a.keyChips(c, keys)
-						}
-					})
-					if row.Clicked() {
-						a.CloseOverlay()
-						a.Run(cmd.Action)
-					}
-				}
-			})
-		})
-	})
-}
-
-// keyChips draws a binding as the palette shows it.
-func (a *App) keyChips(c *ui.Context, keys string) {
-	t := a.T
-	parts := bindingChips(keys)
-	ui.Row(c).Gap(3).Children(func() {
-		for _, p := range parts {
-			ui.Box(c).PaddingX(5).Radius(4).Border(1, t.Border).Background(t.Raised).Children(func() {
-				ui.Text(c, p).FontSize(a.fontSize(11)).TextColor(t.Dim)
-			})
-		}
-	})
-}
-
-// bindingChips splits "cmd-shift-p" into the symbols each key shows.
-func bindingChips(keys string) []string {
-	if strings.HasSuffix(keys, "--") {
-		return append(strings.Split(strings.TrimSuffix(keys, "--"), "-"), "-")
-	}
-	return strings.Split(keys, "-")
 }
 
 // welcomeOverlay is the first-run welcome.
@@ -431,6 +336,27 @@ func (a *App) welcomeFeature(c *ui.Context, t *Theme, icon, title, body string) 
 			ui.Text(c, body).FontSize(a.fontSize(12.5)).TextColor(t.Dim).Wrap()
 		})
 	})
+}
+
+// keyChips draws a binding as the help shows it.
+func (a *App) keyChips(c *ui.Context, keys string) {
+	t := a.T
+	parts := bindingChips(keys)
+	ui.Row(c).Gap(3).Children(func() {
+		for _, p := range parts {
+			ui.Box(c).PaddingX(5).Radius(4).Border(1, t.Border).Background(t.Raised).Children(func() {
+				ui.Text(c, p).FontSize(a.fontSize(11)).TextColor(t.Dim)
+			})
+		}
+	})
+}
+
+// bindingChips splits "cmd-shift-p" into the symbols each key shows.
+func bindingChips(keys string) []string {
+	if strings.HasSuffix(keys, "--") {
+		return append(strings.Split(strings.TrimSuffix(keys, "--"), "-"), "-")
+	}
+	return strings.Split(keys, "-")
 }
 
 // helpOverlay lists every key binding.

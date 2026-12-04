@@ -117,7 +117,7 @@ func (a *App) spaceRow(c *ui.Context, sp *herdr.Space, places []*herdr.Space, st
 	t := a.T
 	spaceName := a.S.SpaceName(sp)
 	state := states[sp.ID]
-	row := ui.Row(c).Key(sideDrag{Kind: "space", ID: sp.ID}).Height(sideRowHeight).FillWidth().PaddingX(8).Radius(8).AlignItems(ui.Center)
+	row := ui.Row(c.Key(sideDrag{Kind: "space", ID: sp.ID})).Height(sideRowHeight).FillWidth().PaddingX(8).Radius(8).AlignItems(ui.Center)
 	if sp.Active {
 		row.Background(t.Selected)
 	} else if row.Hovered() {
@@ -1043,10 +1043,10 @@ func (a *App) machineGroup(c *ui.Context, name string, places []*herdr.Space, ma
 	}
 	folded := a.foldedMachines[name]
 	group := sideGroup{height: sideRowHeight, spaces: sideList{nextY: sideRowHeight + sideRowGap}}
-	element := ui.Column(c).Key(sideDrag{Kind: "machine", ID: name}).FillWidth().Gap(sideRowGap)
+	element := ui.Column(c.Key(sideDrag{Kind: "machine", ID: name})).FillWidth().Gap(sideRowGap)
 	element.Bind(&group.element)
 	element.Children(func() {
-		head := ui.Row(c).Key("header").Height(sideRowHeight).FillWidth().PaddingX(8).Gap(7).Radius(8).AlignItems(ui.Center)
+		head := ui.Row(c.Key("header")).Height(sideRowHeight).FillWidth().PaddingX(8).Gap(7).Radius(8).AlignItems(ui.Center)
 		head.Bind(&group.head)
 		head.Cursor(ui.CursorPointer)
 		var plus ui.Element

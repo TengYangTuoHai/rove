@@ -103,7 +103,7 @@ func TestMachineInstallWithCore(t *testing.T) {
 	for key, value := range map[string]string{
 		"HC_SOCKET": filepath.Join(root, "local.sock"), "HC_SESSION": "local",
 		"XDG_STATE_HOME": filepath.Join(root, "state"), "XDG_CONFIG_HOME": filepath.Join(root, "config"),
-		"ROVE_HOME":     filepath.Join(root, "view"),
+		"ROVE_HOME":           filepath.Join(root, "view"),
 		"MACHINE_PEER_SOCKET": filepath.Join(root, "peer.sock"), "MACHINE_TEST_BIN": bin,
 	} {
 		t.Setenv(key, value)

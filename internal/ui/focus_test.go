@@ -41,7 +41,7 @@ func newPaneFocusTest(t *testing.T) *paneFocusTest {
 				}
 			})
 		})
-		f.app.overlays(c)
+		f.app.drawDialogs(c)
 	}, 1000, 600)
 	f.tt.SetFocused(true)
 	return f
@@ -193,7 +193,7 @@ func TestPaneLeavesKeyboardInPanelInput(t *testing.T) {
 func TestPaneWaitsForOverlayAndTakesKeyboardOnClose(t *testing.T) {
 	f := newPaneFocusTest(t)
 	f.tt.Frame()
-	f.app.OpenOverlay("palette")
+	f.app.openPalette()
 	f.tt.Frame()
 	f.addPane(t, true)
 	f.tt.Frame()
@@ -205,7 +205,7 @@ func TestPaneWaitsForOverlayAndTakesKeyboardOnClose(t *testing.T) {
 	f.tt.Frame()
 	f.typeInto(t, 1, "new pane")
 
-	f.app.OpenOverlay("palette")
+	f.app.openPalette()
 	f.tt.Frame()
 	f.app.CloseOverlay()
 	f.tt.Frame()
