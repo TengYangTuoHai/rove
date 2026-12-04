@@ -147,6 +147,7 @@ type App struct {
 
 	mach           machineAddState
 	foldedMachines map[string]bool // the machines folded to their header, as the settings keep them
+	foldedProjects map[string]bool // the project groups folded to their header, as the settings keep them
 
 	fsMu   sync.Mutex
 	remote map[string]*remoteDir
@@ -182,6 +183,7 @@ func NewApp(s *herdr.Session, theme *Theme) *App {
 		failedTerms:    map[string]bool{},
 		recovering:     map[string]bool{},
 		foldedMachines: map[string]bool{},
+		foldedProjects: map[string]bool{},
 	}
 }
 

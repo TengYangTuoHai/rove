@@ -101,16 +101,18 @@ func TestSidebarStatePersistsBetweenLaunches(t *testing.T) {
 }
 
 // TestSidebarFoldsPersistBetweenLaunches keeps the folded agents list, the
-// folded machines and the working shelf's fold in the app's own file, and
-// forgets a fold that is unfolded again.
+// folded machines, the folded projects and the working shelf's fold in the
+// app's own file, and forgets a fold that is unfolded again.
 func TestSidebarFoldsPersistBetweenLaunches(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("XDG_CONFIG_HOME", dir)
 
+	project := agentProject{Machine: "gpu", Folder: "/work/rove"}
 	first := NewApp(nil, ThemeByName("graphite"))
 	first.LoadSettings()
 	first.toggleAgents()
 	first.toggleMachine("gpu")
+	first.toggleProject(project)
 	first.toggleAgentShelf(agentWorking, false)
 	first.saveSettings()
 
@@ -122,12 +124,16 @@ func TestSidebarFoldsPersistBetweenLaunches(t *testing.T) {
 	if !second.foldedMachines["gpu"] {
 		t.Errorf("the folded machine came back unfolded: %v", second.foldedMachines)
 	}
+	if !second.foldedProjects[project.foldKey()] {
+		t.Errorf("the folded project came back unfolded: %v", second.foldedProjects)
+	}
 	if second.agentsWorkingFold != agentsFoldOpen {
 		t.Errorf("the working shelf came back %q, want it open", second.agentsWorkingFold)
 	}
 
 	second.toggleAgents()
 	second.toggleMachine("gpu")
+	second.toggleProject(project)
 	second.toggleAgentShelf(agentWorking, true)
 	second.saveSettings()
 
@@ -138,6 +144,9 @@ func TestSidebarFoldsPersistBetweenLaunches(t *testing.T) {
 	}
 	if third.foldedMachines["gpu"] {
 		t.Errorf("the unfolded machine came back folded: %v", third.foldedMachines)
+	}
+	if third.foldedProjects[project.foldKey()] {
+		t.Errorf("the unfolded project came back folded: %v", third.foldedProjects)
 	}
 	if third.agentsWorkingFold != agentsFoldClosed {
 		t.Errorf("the folded working shelf came back %q, want it closed", third.agentsWorkingFold)

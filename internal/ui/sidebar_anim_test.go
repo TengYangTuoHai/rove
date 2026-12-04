@@ -213,29 +213,17 @@ func TestFirstWorkingAgentUnfoldsTheShelf(t *testing.T) {
 	if !ok {
 		t.Fatalf("the first working agent is not drawn: %q", tt.Texts())
 	}
-	// The row's own pixels in its slot: collapsed on the frame it appears,
-	// and painting once the spring has unfolded it. A spinner keeps the
-	// shelf asking for frames, so this is what tells the entrance apart.
-	bg := app.T.Background
-	ink := func() int {
-		img := tt.Image()
-		n := 0
-		for y := int(row.Y) - 4; y < int(row.Y+18); y++ {
-			for x := 8; x < 260; x++ {
-				if p := img.RGBAAt(x, y); p.R != bg.R || p.G != bg.G || p.B != bg.B {
-					n++
-				}
-			}
-		}
-		return n
-	}
-	if n := ink(); n != 0 {
-		t.Fatalf("the working row is painted before its entrance: %d pixels", n)
+	// The row enters clipped to nothing by the shelf's fold, in the slot it
+	// will occupy, and paints once the spring has unfolded it. A spinner
+	// keeps the shelf asking for frames, so this is what tells the entrance
+	// apart.
+	if row.H != 0 {
+		t.Fatalf("the working row is laid out %v high before its entrance", row.H)
 	}
 	tt.Advance(100 * time.Millisecond)
 	sidebarShot(t, tt, "agents-shelf-new.png")
-	if n := ink(); n < 20 {
-		t.Fatalf("the working row did not unfold: %d pixels", n)
+	if row, ok = tt.Find("work one"); !ok || row.H == 0 {
+		t.Fatalf("the working row did not unfold: %v", row)
 	}
 	tt.Advance(600 * time.Millisecond)
 	working, ok := tt.Find("Working")

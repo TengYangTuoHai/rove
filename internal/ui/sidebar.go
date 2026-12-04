@@ -394,7 +394,7 @@ func (a *App) agentStatusView(c *ui.Context, list []*herdr.Agent, all []*herdr.T
 			a.agentStatusRows(c, groups[agentActive], subs, projects)
 		})
 	})
-	ui.Column(c).Shrink(0).FillWidth().Padding(0, 8, agentListInset, 8).Gap(2).Children(func() {
+	ui.Column(c).Shrink(0).FillWidth().Padding(0, 0, agentListInset, 0).Gap(sideRowGap).Children(func() {
 		for _, sec := range agentShelfSections {
 			a.agentShelf(c, sec, groups[sec.key], subs, projects)
 		}
@@ -445,20 +445,59 @@ func attentionRank(word string) int {
 }
 
 // agentShelf keeps the working rows against the bottom, folded to its header
-// as T3 Code's shelves are.
+// as T3 Code's shelves are. Folding and unfolding clip its rows to the room
+// the fold shows, so the shelf slides away behind its header instead of
+// popping out of the list.
 func (a *App) agentShelf(c *ui.Context, sec agentSectionDef, mine []*herdr.Agent, subs map[string][]subRow, projects map[string]string) {
 	expanded := a.agentShelfExpanded(sec.key, len(mine))
-	a.agentShelfHead(c, sec, len(mine), expanded)
-	if !expanded || len(mine) == 0 {
-		return
+	open := float32(0)
+	if expanded {
+		open = 1
 	}
-	// The shelf itself unfolds as its first row arrives and folds away with
-	// its last, on the same spring as the rows.
-	ui.Scroll(c).Shrink(0).MaxHeight(agentShelfMaxHeight).Transition(sideRowTransition).Children(func() {
-		ui.Column(c).FillWidth().Gap(2).Children(func() {
-			a.agentStatusRows(c, mine, subs, projects)
+	element := ui.Column(c.Key("shelf:" + sec.key)).Shrink(0).FillWidth().Gap(sideRowGap).
+		Transition(sideRowTransition)
+	progress := element.AnimateTo("fold", open, sideRowMotion)
+	element.Children(func() {
+		// The header keeps the list's row inset, while the shelf's own scroll
+		// runs to the sidebar's edge as the spaces list does: its bar sits in
+		// the gutter the padding leaves, not over the rows.
+		ui.Column(c).FillWidth().PaddingX(8).Children(func() {
+			a.agentShelfHead(c, sec, len(mine), expanded)
+		})
+		if len(mine) == 0 || (!expanded && progress == 0) {
+			return
+		}
+		content := min(agentShelfRowsHeight(mine, subs), agentShelfMaxHeight)
+		panel := ui.Column(c).FillWidth().Shrink(0).ClipY()
+		if progress < 1 {
+			panel.Height(progress * content)
+		}
+		panel.Children(func() {
+			ui.Scroll(c).Shrink(0).MaxHeight(agentShelfMaxHeight).Padding(0, 8, 0, 8).Children(func() {
+				ui.Column(c).FillWidth().Gap(sideRowGap).Children(func() {
+					a.agentStatusRows(c, mine, subs, projects)
+				})
+			})
 		})
 	})
+}
+
+// agentShelfRowsHeight is the room a shelf's rows take at rest, with the gap
+// between them, so the fold clips them at the same height they settle at. The
+// shelf shows under status grouping alone, where every agent row is two lines
+// high.
+func agentShelfRowsHeight(mine []*herdr.Agent, subs map[string][]subRow) float32 {
+	var h float32
+	for _, ag := range mine {
+		if h > 0 {
+			h += sideRowGap
+		}
+		h += agentRowHeight
+		for range subs[ag.Address] {
+			h += sideRowGap + sideRowHeight
+		}
+	}
+	return h
 }
 
 // The working shelf's fold, as a person can leave it: open, closed, or
@@ -553,24 +592,94 @@ func (a *App) agentProjectGroups(c *ui.Context, list []*herdr.Agent, all []*herd
 		if group.Folder == "" {
 			label = a.tr("Unknown project")
 		}
-		head := ui.Row(c).Height(30).FillWidth().PaddingX(8).Gap(6).AlignItems(ui.Center).
-			Key(group.agentProject).Transition(sideAgentTransition).Tooltip(group.Folder)
-		head.Children(func() {
-			ui.Text(c, label).FontSize(a.fontSize(11)).FontWeight(500).TextColor(t.Dim).
-				Shrink(1).MinWidth(0).SingleLine()
-			ui.Text(c, itoa(len(group.Agents))).FontSize(a.fontSize(11)).TextColor(t.Dim)
-			ui.Spacer(c)
-			if group.Machine != "" {
-				a.machineName(c, group.Machine)
-			}
-		})
-		for _, ag := range group.Agents {
-			a.agentRow(c, ag, "")
-			for _, sub := range subs[ag.Address] {
-				a.subAgentRow(c, sub)
-			}
+		folded := a.foldedProjects[group.agentProject.foldKey()]
+		open := float32(1)
+		if folded {
+			open = 0
 		}
+		// Each project folds on its own, its header staying put while the
+		// rows below slide up behind it. The panel's height is already the
+		// animated value, so the projects after it follow the layout at once
+		// instead of springing after a target still on the way.
+		element := ui.Column(c.Key("project:" + group.agentProject.foldKey())).FillWidth().Gap(sideRowGap).
+			Transition(sideRowTransition)
+		progress := element.AnimateTo("fold", open, sideRowMotion)
+		element.Children(func() {
+			head := ui.Row(c).Height(30).FillWidth().PaddingX(8).Gap(6).AlignItems(ui.Center).
+				Radius(6).Cursor(ui.CursorPointer).Tooltip(group.Folder)
+			if head.Hovered() {
+				head.Background(t.Hover)
+			}
+			head.Children(func() {
+				ui.Text(c, label).FontSize(a.fontSize(11)).FontWeight(500).TextColor(t.Dim).
+					Shrink(1).MinWidth(0).SingleLine()
+				ui.Text(c, itoa(len(group.Agents))).FontSize(a.fontSize(11)).TextColor(t.Dim)
+				ui.Spacer(c)
+				if group.Machine != "" {
+					a.machineName(c, group.Machine)
+				}
+				icon := "chevron-down"
+				if folded {
+					icon = "chevron-right"
+				}
+				a.icon(c, icon, 11, t.Dim)
+			})
+			if head.Clicked() {
+				a.toggleProject(group.agentProject)
+				a.Repaint()
+			}
+			if folded && progress == 0 {
+				return
+			}
+			rows := len(group.Agents)
+			for _, ag := range group.Agents {
+				rows += len(subs[ag.Address])
+			}
+			content := agentProjectRowsHeight(rows)
+			panel := ui.Column(c).FillWidth().Shrink(0).Gap(sideRowGap).ClipY()
+			if progress < 1 {
+				panel.Height(progress * content)
+			}
+			panel.Children(func() {
+				for _, ag := range group.Agents {
+					a.agentRow(c, ag, "")
+					for _, sub := range subs[ag.Address] {
+						a.subAgentRow(c, sub)
+					}
+				}
+			})
+		})
 	}
+}
+
+// agentProjectRowsHeight is the room rows of one project take at rest, with
+// the gap between them, so a fold clips them at the height they settle at.
+func agentProjectRowsHeight(rows int) float32 {
+	if rows == 0 {
+		return 0
+	}
+	return float32(rows)*sideRowHeight + float32(rows-1)*sideRowGap
+}
+
+// foldKey names a project in the settings file: the machine and the working
+// directory are what identify it.
+func (p agentProject) foldKey() string {
+	return p.Machine + "\x00" + p.Folder
+}
+
+// toggleProject folds a project's agents under its header, or unfolds them,
+// and keeps the fold for the next launch.
+func (a *App) toggleProject(p agentProject) {
+	if a.foldedProjects == nil {
+		a.foldedProjects = map[string]bool{}
+	}
+	key := p.foldKey()
+	if a.foldedProjects[key] {
+		delete(a.foldedProjects, key)
+	} else {
+		a.foldedProjects[key] = true
+	}
+	a.settings.FoldedProjects = a.foldedProjects
 }
 
 // agentProject identifies a working directory on one machine. Names of spaces
@@ -854,10 +963,7 @@ func (a *App) agentRow(c *ui.Context, ag *herdr.Agent, project string) {
 			return
 		}
 		ui.Text(c, name).FontSize(a.fontSize(12.5)).TextColor(color).Grow(1).MinWidth(0).SingleLine()
-		// A project header already identifies the machine for all its agents.
-		if ag.Machine != "" {
-			a.machineName(c, ag.Machine)
-		}
+		// The project header already names the machine for all its agents.
 		a.agentStatusEnd(c, ag.Status)
 	})
 	if row.Clicked() {

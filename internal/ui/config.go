@@ -56,6 +56,9 @@ type settingsFile struct {
 	// has rows to show.
 	AgentsWorkingFold string          `json:"agents_working_fold,omitempty"`
 	FoldedMachines    map[string]bool `json:"folded_machines"`
+	// FoldedProjects are the project groups folded to their header, keyed by
+	// machine and working directory, as agentProject.foldKey names them.
+	FoldedProjects map[string]bool `json:"folded_projects,omitempty"`
 }
 
 // file is the state as the settings file keeps it.
@@ -76,6 +79,7 @@ func (s settingsState) file() settingsFile {
 		AgentsCollapsed: s.AgentsCollapsed, AgentsGrouping: s.AgentsGrouping,
 		AgentsWorkingFold: s.AgentsWorkingFold,
 		FoldedMachines:    s.FoldedMachines,
+		FoldedProjects:    s.FoldedProjects,
 	}
 }
 
@@ -131,6 +135,7 @@ func readSettings(data []byte, s settingsState) settingsState {
 		}
 	}
 	take("folded_machines", &s.FoldedMachines)
+	take("folded_projects", &s.FoldedProjects)
 	return s.sanitized()
 }
 
@@ -193,6 +198,9 @@ func (s settingsState) sanitized() settingsState {
 	}
 	if s.FoldedMachines == nil {
 		s.FoldedMachines = map[string]bool{}
+	}
+	if s.FoldedProjects == nil {
+		s.FoldedProjects = map[string]bool{}
 	}
 	if s.AgentsGrouping != agentsByProject {
 		s.AgentsGrouping = agentsByStatus
@@ -257,6 +265,7 @@ func (a *App) LoadSettings() {
 	a.agentsCollapsed = a.settings.AgentsCollapsed
 	a.agentsWorkingFold = a.settings.AgentsWorkingFold
 	a.foldedMachines = a.settings.FoldedMachines
+	a.foldedProjects = a.settings.FoldedProjects
 	a.sidebarShown = a.SidebarWidth
 	if !a.SidebarOpen {
 		a.sidebarShown = 0
@@ -293,6 +302,7 @@ func (a *App) saveSettings() {
 func (a *App) rememberSettings(current settingsFile) {
 	current.MutedAgents = maps.Clone(current.MutedAgents)
 	current.FoldedMachines = maps.Clone(current.FoldedMachines)
+	current.FoldedProjects = maps.Clone(current.FoldedProjects)
 	a.savedSettingsFile = &current
 }
 

@@ -3,6 +3,7 @@ package ui
 import (
 	"slices"
 	"testing"
+	"time"
 
 	myui "github.com/egoist/mygo/ui"
 
@@ -249,13 +250,27 @@ func TestAgentWorkingShelfOpensItselfUntilFolded(t *testing.T) {
 		t.Fatal("the active row is not drawn")
 	}
 
-	// Clicking the header folds the rows away, and the fold stands.
+	// Clicking the header folds the rows away behind it, the shelf sliding
+	// down onto the bottom of the list, and the fold stands.
+	workingTop := working.Y
 	if err := tt.Click("Working"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
+	if !tt.FramePending() {
+		t.Fatal("folding the working shelf did not animate")
+	}
+	if !tt.HasText("work one") || !tt.HasText("work two") {
+		t.Fatalf("clicking the header dropped its rows instead of clipping them: %q", tt.Texts())
+	}
+	tt.Advance(60 * time.Millisecond)
+	sidebarShot(t, tt, "agents-shelf-fold.png")
+	if now, ok := tt.Find("Working"); !ok || now.Y <= workingTop {
+		t.Fatalf("the folding header at %v did not slide down from %v", now, workingTop)
+	}
+	settleSidebar(t, tt)
 	if tt.HasText("work one") || tt.HasText("work two") {
-		t.Fatalf("clicking the header left its rows showing: %q", tt.Texts())
+		t.Fatalf("the folded shelf left its rows showing: %q", tt.Texts())
 	}
 	if app.agentsWorkingFold != agentsFoldClosed || app.settings.AgentsWorkingFold != agentsFoldClosed {
 		t.Fatalf("the fold was not kept: %q, saved %q", app.agentsWorkingFold, app.settings.AgentsWorkingFold)
@@ -437,4 +452,102 @@ func TestAgentListKeepsItsLastRowOffTheFooter(t *testing.T) {
 	if want := 300 - int(agentListInset) - 1; bottom != want {
 		t.Errorf("the shelf's row ends at %v, want %v: %v px off the list's bottom", bottom, want, agentListInset)
 	}
+}
+
+// TestProjectRowsLeaveTheMachineToTheirHeader keeps the server chip on the
+// project header alone: under project grouping every row already sits under
+// the machine that runs it, while a status row still names its own.
+func TestProjectRowsLeaveTheMachineToTheirHeader(t *testing.T) {
+	RegisterFonts()
+	app := NewApp(&herdr.Session{}, ThemeByName("graphite"))
+	ag := &herdr.Agent{Address: "remote", Title: "remote agent", Status: "idle", Machine: "gpu"}
+	draw := func() *myui.Tester {
+		tt := myui.NewTester(func(c *myui.Context) {
+			myui.Column(c).Width(240).Children(func() {
+				app.agentRow(c, ag, "")
+			})
+		}, 300, 120)
+		tt.Frame()
+		return tt
+	}
+	app.settings.AgentsGrouping = agentsByProject
+	if tt := draw(); tt.HasText("gpu") {
+		t.Fatalf("a project row repeated its header's machine: %q", tt.Texts())
+	}
+	app.settings.AgentsGrouping = agentsByStatus
+	if tt := draw(); !tt.HasText("gpu") {
+		t.Fatalf("a status row lost the machine it runs on: %q", tt.Texts())
+	}
+}
+
+// TestProjectGroupsFoldUnderTheirHeaders folds a project to its header, the
+// rows clipping away as the next group follows up, and unfolds it again.
+func TestProjectGroupsFoldUnderTheirHeaders(t *testing.T) {
+	RegisterFonts()
+	app := NewApp(&herdr.Session{}, ThemeByName("graphite"))
+	app.settings.AgentsGrouping = agentsByProject
+	list := []*herdr.Agent{
+		{Address: "a1", Title: "alpha agent", Status: "idle"},
+		{Address: "b1", Title: "bravo agent", Status: "idle"},
+	}
+	all := []*herdr.Terminal{{Address: "a1", Cwd: "/work/alpha"}, {Address: "b1", Cwd: "/work/bravo"}}
+	tt := myui.NewTester(func(c *myui.Context) {
+		myui.Column(c).Size(268, 400).Gap(2).Children(func() {
+			app.agentGroups(c, list, all, nil)
+		})
+	}, 300, 420)
+	tt.Frame()
+	settleSidebar(t, tt)
+	rect := func(text string) myui.Rect {
+		t.Helper()
+		r, ok := tt.Find(text)
+		if !ok {
+			t.Fatalf("%q is not drawn; texts: %q", text, tt.Texts())
+		}
+		return r
+	}
+	before := rect("bravo agent").Y
+	if err := tt.Click("alpha"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !tt.FramePending() {
+		t.Fatal("folding a project did not animate")
+	}
+	if !tt.HasText("alpha agent") {
+		t.Fatalf("the folded rows vanished instead of clipping away: %q", tt.Texts())
+	}
+	tt.Advance(60 * time.Millisecond)
+	sidebarShot(t, tt, "projects-fold.png")
+	if mid := rect("bravo agent").Y; mid >= before {
+		t.Fatalf("the next project did not follow the fold: before %v, now %v", before, mid)
+	}
+	settleSidebar(t, tt)
+	if tt.HasText("alpha agent") {
+		t.Fatal("the folded project left its agent showing")
+	}
+	if !app.foldedProjects[agentProject{Folder: "/work/alpha"}.foldKey()] {
+		t.Fatalf("the fold was not kept: %v", app.foldedProjects)
+	}
+	if got := rect("bravo agent").Y; got >= before {
+		t.Fatalf("the next project did not settle above where it was: %v", got)
+	}
+	// Clicking the header again unfolds the rows between it and the next.
+	if err := tt.Click("alpha"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !tt.FramePending() {
+		t.Fatal("unfolding a project did not animate")
+	}
+	tt.Advance(60 * time.Millisecond)
+	sidebarShot(t, tt, "projects-unfold.png")
+	if !tt.HasText("alpha agent") {
+		t.Fatalf("the unfolded rows are not drawn: %q", tt.Texts())
+	}
+	settleSidebar(t, tt)
+	if got := rect("alpha agent").Y; got <= rect("alpha").Y {
+		t.Fatalf("the unfolded agent at %v is not under its header at %v", got, rect("alpha").Y)
+	}
+	nearY(t, rect("bravo agent").Y, before)
 }
