@@ -1,4 +1,6 @@
 build/
+# `go tool mygo build` stages the dev app bundle here.
+/.mygo/
 .DS_Store
 # MyGo generates this catalog for web frontends; this app uses native Go UI.
 /locales.ts
