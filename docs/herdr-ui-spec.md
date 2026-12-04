@@ -133,10 +133,13 @@ name, master/main).
 Selected uses `selected`, hover `hover`; drag reorders (accent line at the
 drop edge) among the spaces of the same machine, and a space dropped on its
 machine's header goes to the top of that list; right-click menu Rename / New
-worktree / Open worktree / Close. Machines with spaces, or with more than one
-machine known, get a header h26 `px8 gap7` (server 13, name 11 dim, + 16×16,
-state dot 6, chevron 11) that folds its list; dragging a remote header moves
-its group up or down, and the order is kept in `view.json`'s `machines`.
+worktree / Open worktree / Close. A new space unfolds in, and a closed one
+collapses while the rows after it spring up to close its gap. Machines with
+spaces, or with more than one machine known, get a header h26 `px8 gap7`
+(server 13, name 11 dim, + 16×16, state dot 6, chevron 11) that folds its
+list: the panel of rows clips away as the groups below follow it up, and
+unfolds the same way; dragging a remote header moves its group up or down,
+and the order is kept in `view.json`'s `machines`.
 Worktrees indent under their checkout with `├─`/`└─`. Empty/unknown:
 "Loading…" h28.
 
@@ -162,8 +165,9 @@ it has a row to show — a person's fold,
 kept in `settings.json` as `agents_working_fold` (`open`, `closed`, or absent
 for the shelf that opens itself), outlasts the rows it hides — and it grows
 upward, taking its room from the list above; its rows scroll within a 184 px
-cap. Headers
-h30 `px8 pt8` 11 medium colored by status with a count; status rows are two
+cap, unfolding in as they arrive and collapsing as they leave while the rows
+below spring to follow, and the shelf itself unfolds with its first row.
+Headers h30 `px8 pt8` 11 medium colored by status with a count; status rows are two
 lines h40 `px8 radius8` 2 px apart. The list keeps its last row 6 px off the
 footer's line, so the shelf reads as a group of its own above the divider. A
 20×16 app tile, a rounded rectangle in the program's brand color around its
@@ -192,7 +196,9 @@ the sidebar is hidden (`max(10, (12+64)/zoom − sidebar width)`), gap 3.
 Pills h29 `px10 gap7 radius7 border1`: program icon 14, name 12.8
 (unnamed tabs show their number; " Z" when zoomed), status (spinner 12 /
 6 px dot), close ×12 on the active tab. Double-click renames, right-click
-shows Rename / New tab / Close, drag moves. Then + 26 (new-tab menu),
+shows Rename / New tab / Close, drag moves, the pills it passes springing
+aside to open its slot; a new pill unfolds in and a closed one collapses as
+the rest close its gap. Then + 26 (new-tab menu),
 Spacer, Files and Changes buttons `h26 px8 gap5 radius6 text12` with icon
 14, active `selected`. Wheel over the bar switches tabs.
 

@@ -125,7 +125,7 @@ func runFullscreenCore() {
 				result = &herdr.Terminal{Address: req.Params.Terminal, State: "finished"}
 			}
 		case "terminal.run":
-			if os.Getenv("PANE_FINISHED_TEST") == "1" {
+			if os.Getenv("PANE_FINISHED_TEST") == "1" || os.Getenv("TAB_ANIM_TEST") == "1" {
 				result = map[string]any{"address": "tnew"}
 			}
 		case "terminal.list", "events.subscribe":

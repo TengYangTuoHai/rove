@@ -853,23 +853,30 @@ func (a *App) tabList(c *ui.Context) {
 		return
 	}
 	tabs := tabSlots{}
-	list := ui.ScrollHorizontal(c).Grow(1).FillHeight().Gap(3).AlignItems(ui.Center)
+	list := ui.ScrollHorizontal(c).Grow(1).FillHeight().Gap(tabGap).AlignItems(ui.Center)
+	scroll := ui.Local(list, "tab-scroll", func() ui.ScrollState { return ui.ScrollState{} })
+	list.TrackScroll(scroll)
 	// The pills and the list are measured in one frame, so a release, which
 	// reports itself in the list's coordinates, compares with them.
 	tabs.origin = list.Bounds().X
 	list.Children(func() {
 		for i, tab := range sp.Tabs {
 			pill := a.tab(c, tab, active != nil && tab.ID == active.ID)
+			var handle ui.Handle
+			pill.Bind(&handle)
 			// A pill drags its tab to another place; the place it leaves
-			// stays measured while it is hidden.
+			// stays measured while it is hidden, and the other pills spring
+			// aside to show where it will land.
 			pill.Drag(tabDrag{ID: tab.ID, Index: i + 1})
 			if pill.Dragging() {
 				pill.Opacity(0)
 			}
-			tabs.add(tab.ID, i+1, pill.Bounds())
+			// LayoutBounds, not Bounds: the spring's transform must not
+			// feed back into the slots it is computed from.
+			tabs.add(handle, tab.ID, pill.LayoutBounds())
 		}
 	})
-	tabs.update(c, list, func(id string, index int) { a.S.MoveTab(id, index) })
+	tabs.update(c, list, scroll, func(id string, index int) { a.S.MoveTab(id, index) })
 }
 
 // tab is one tab pill.
@@ -902,7 +909,8 @@ func (a *App) tab(c *ui.Context, tab *herdr.Tab, active bool) ui.Element {
 	if name == "" || (strings.HasPrefix(name, "tb") && len(name) > 12) {
 		name = a.tr("Terminal")
 	}
-	row := ui.Row(c.Key(tab.ID)).Height(29).PaddingX(10).Gap(7).Radius(7).AlignItems(ui.Center).Border(1, t.Chrome).Shrink(1)
+	row := ui.Row(c.Key(tab.ID)).Height(29).PaddingX(10).Gap(7).Radius(7).AlignItems(ui.Center).Border(1, t.Chrome).Shrink(1).
+		Transition(tabTransition)
 	row.Background(t.Chrome)
 	color := t.Muted
 	if active {

@@ -67,7 +67,9 @@ func (a *App) spaceItems(c *ui.Context, places []*herdr.Space, machines []*herdr
 		}
 		for i, name := range names {
 			group := a.machineGroup(c, name, places, machines, states)
-			group.spaces.top = layout.groups.nextY
+			group.spaces.headTop = layout.groups.nextY
+			group.spaces.top = layout.groups.nextY + sideRowHeight
+			layout.folding = layout.folding || group.folding
 			layout.groups.add(group.element, group.head, sideDrag{Kind: "machine", ID: name}, i, group.height)
 			if len(group.spaces.rows) > 0 {
 				layout.spaces = append(layout.spaces, group.spaces)
@@ -117,7 +119,8 @@ func (a *App) spaceRow(c *ui.Context, sp *herdr.Space, places []*herdr.Space, st
 	t := a.T
 	spaceName := a.S.SpaceName(sp)
 	state := states[sp.ID]
-	row := ui.Row(c.Key(sideDrag{Kind: "space", ID: sp.ID})).Height(sideRowHeight).FillWidth().PaddingX(8).Radius(8).AlignItems(ui.Center)
+	row := ui.Row(c.Key(sideDrag{Kind: "space", ID: sp.ID})).Height(sideRowHeight).FillWidth().PaddingX(8).Radius(8).AlignItems(ui.Center).
+		Transition(sideRowTransition)
 	if sp.Active {
 		row.Background(t.Selected)
 	} else if row.Hovered() {
@@ -449,7 +452,9 @@ func (a *App) agentShelf(c *ui.Context, sec agentSectionDef, mine []*herdr.Agent
 	if !expanded || len(mine) == 0 {
 		return
 	}
-	ui.Scroll(c).Shrink(0).MaxHeight(agentShelfMaxHeight).Children(func() {
+	// The shelf itself unfolds as its first row arrives and folds away with
+	// its last, on the same spring as the rows.
+	ui.Scroll(c).Shrink(0).MaxHeight(agentShelfMaxHeight).Transition(sideRowTransition).Children(func() {
 		ui.Column(c).FillWidth().Gap(2).Children(func() {
 			a.agentStatusRows(c, mine, subs, projects)
 		})
@@ -549,7 +554,7 @@ func (a *App) agentProjectGroups(c *ui.Context, list []*herdr.Agent, all []*herd
 			label = a.tr("Unknown project")
 		}
 		head := ui.Row(c).Height(30).FillWidth().PaddingX(8).Gap(6).AlignItems(ui.Center).
-			Tooltip(group.Folder)
+			Key(group.agentProject).Transition(sideAgentTransition).Tooltip(group.Folder)
 		head.Children(func() {
 			ui.Text(c, label).FontSize(a.fontSize(11)).FontWeight(500).TextColor(t.Dim).
 				Shrink(1).MinWidth(0).SingleLine()
@@ -765,7 +770,8 @@ func subAgents(all []*herdr.Terminal, shown map[string]bool, parent string, lead
 func (a *App) subAgentRow(c *ui.Context, sub subRow) {
 	t := a.T
 	term := sub.Term
-	row := ui.Row(c).Height(26).FillWidth().PaddingX(8).Radius(8).AlignItems(ui.Center)
+	row := ui.Row(c.Key(term.Address)).Height(26).FillWidth().PaddingX(8).Radius(8).AlignItems(ui.Center).
+		Transition(sideAgentTransition)
 	if a.overlay == "peek" && a.peek.addr == term.Address {
 		row.Background(t.Selected)
 	} else if row.Hovered() {
@@ -796,7 +802,8 @@ func (a *App) subAgentRow(c *ui.Context, sub subRow) {
 func (a *App) agentRow(c *ui.Context, ag *herdr.Agent, project string) {
 	t := a.T
 	twoLines := a.settings.AgentsGrouping != agentsByProject
-	row := ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Radius(8)
+	row := ui.Row(c.Key(ag.Address)).FillWidth().Gap(8).AlignItems(ui.Center).Radius(8).
+		Transition(sideAgentTransition)
 	if twoLines {
 		// The tile centers on the whole two-line row, so a row reads as one
 		// item: its program beside the name, the project under both.
@@ -1042,8 +1049,15 @@ func (a *App) machineGroup(c *ui.Context, name string, places []*herdr.Space, ma
 		state = info.State
 	}
 	folded := a.foldedMachines[name]
-	group := sideGroup{height: sideRowHeight, spaces: sideList{nextY: sideRowHeight + sideRowGap}}
-	element := ui.Column(c.Key(sideDrag{Kind: "machine", ID: name})).FillWidth().Gap(sideRowGap)
+	ready := a.S.MachineReady(name)
+	group := sideGroup{height: sideRowHeight, spaces: sideList{nextY: sideRowGap}}
+	element := ui.Column(c.Key(sideDrag{Kind: "machine", ID: name})).FillWidth().
+		Transition(sideRowTransition)
+	open := float32(1)
+	if folded {
+		open = 0
+	}
+	progress := element.AnimateTo("fold", open, sideRowMotion)
 	element.Bind(&group.element)
 	element.Children(func() {
 		head := ui.Row(c.Key("header")).Height(sideRowHeight).FillWidth().PaddingX(8).Gap(7).Radius(8).AlignItems(ui.Center)
@@ -1105,41 +1119,62 @@ func (a *App) machineGroup(c *ui.Context, name string, places []*herdr.Space, ma
 		if name != "" {
 			head.Drag(sideDrag{Kind: "machine", ID: name})
 		}
-		if folded {
+		if folded && progress == 0 {
 			return
 		}
-		if len(mine) == 0 {
-			if !a.S.MachineReady(name) {
-				if !connected {
-					return
+		// What the panel holds, and the room it takes on its way open.
+		var rows float32
+		switch {
+		case len(mine) > 0:
+			rows = float32(len(mine))*sideRowHeight + float32(len(mine)-1)*sideRowGap
+		case ready:
+			rows = sideRowHeight
+		case connected:
+			rows = 28
+		}
+		if rows == 0 {
+			return
+		}
+		content := rows + sideRowGap
+		// The group takes the room the fold shows, so the groups below sit
+		// where the panel ends and follow it without a second spring.
+		group.height = sideRowHeight + progress*content
+		group.folding = (folded && progress > 0) || (!folded && progress < 1)
+		// The rows sit in a box clipped to the fold, so they leave and come
+		// back with the group rather than under the next machine.
+		panel := ui.Column(c).Shrink(0).ClipY()
+		if progress < 1 {
+			panel.Height(progress * content)
+		}
+		panel.Children(func() {
+			ui.Column(c).Shrink(0).Padding(sideRowGap, 0, 0, 0).Gap(sideRowGap).Children(func() {
+				switch {
+				case len(mine) > 0:
+					for _, sp := range mine {
+						var rowHandle ui.Handle
+						a.spaceRow(c, sp, places, states).Bind(&rowHandle)
+						group.spaces.add(rowHandle, rowHandle, sideDrag{Kind: "space", ID: sp.ID, From: name}, sp.Index, sideRowHeight)
+					}
+				case ready:
+					row := ui.Row(c).Height(sideRowHeight).PaddingX(8).Gap(7).AlignItems(ui.Center).Radius(8)
+					if row.Hovered() {
+						row.Background(t.Hover)
+					}
+					row.Cursor(ui.CursorPointer)
+					row.Children(func() {
+						a.icon(c, "plus", 12, t.Dim)
+						ui.Text(c, a.tr("New space there")).FontSize(a.fontSize(12)).TextColor(t.Dim)
+					})
+					if row.Clicked() {
+						a.newSpaceOn(name)
+					}
+				case connected:
+					ui.Row(c).Height(28).PaddingX(8).AlignItems(ui.Center).Children(func() {
+						ui.Text(c, a.tr("Loading…")).FontSize(a.fontSize(12)).TextColor(t.Dim)
+					})
 				}
-				group.height += sideRowGap + 28
-				ui.Row(c).Height(28).PaddingX(8).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, a.tr("Loading…")).FontSize(a.fontSize(12)).TextColor(t.Dim)
-				})
-				return
-			}
-			group.height += sideRowGap + sideRowHeight
-			row := ui.Row(c).Height(sideRowHeight).PaddingX(8).Gap(7).AlignItems(ui.Center).Radius(8)
-			if row.Hovered() {
-				row.Background(t.Hover)
-			}
-			row.Cursor(ui.CursorPointer)
-			row.Children(func() {
-				a.icon(c, "plus", 12, t.Dim)
-				ui.Text(c, a.tr("New space there")).FontSize(a.fontSize(12)).TextColor(t.Dim)
 			})
-			if row.Clicked() {
-				a.newSpaceOn(name)
-			}
-			return
-		}
-		for _, sp := range mine {
-			var rowHandle ui.Handle
-			a.spaceRow(c, sp, places, states).Bind(&rowHandle)
-			group.spaces.add(rowHandle, rowHandle, sideDrag{Kind: "space", ID: sp.ID, From: name}, sp.Index, sideRowHeight)
-			group.height += sideRowGap + sideRowHeight
-		}
+		})
 	})
 	return group
 }

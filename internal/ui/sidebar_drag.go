@@ -14,13 +14,37 @@ const (
 
 var sideRowMotion = ui.Animation{Spring: ui.SpringOptions{Duration: 220 * time.Millisecond}}
 
+// sideRowTransition brings a sidebar row in and takes it out on the same
+// spring that moves the rows around it. Shadows is the only layout change it
+// animates: the drag owns the positions of the spaces list, and a row's box
+// follows the layout at once so that a growing group never clips its rows.
+var sideRowTransition = ui.ElementTransition{
+	Shadows:   true,
+	Animation: &sideRowMotion,
+	Enter:     &ui.Motion{Collapse: true, Opacity: 0},
+	Exit:      &ui.Motion{Collapse: true, Opacity: 0},
+}
+
+// sideAgentTransition is sideRowTransition for the agents list, which has no
+// drag of its own: the Position it animates moves the rows below a new or
+// closed row, rather than letting them jump, as the sidebar's drag does for
+// its spaces.
+var sideAgentTransition = ui.ElementTransition{
+	Position:  true,
+	Animation: &sideRowMotion,
+	Enter:     &ui.Motion{Collapse: true, Opacity: 0},
+	Exit:      &ui.Motion{Collapse: true, Opacity: 0},
+}
+
 // sideList keeps the canonical slots separate from the animated rows. Its top
 // is in scroll-content coordinates; each row's y is relative to its parent.
 // Transforms never change these slots, so letting a row move out from under
 // the pointer cannot change the insertion position again.
 type sideList struct {
-	top, nextY float32
-	rows       []sideRow
+	// top is where the rows start, below a machine's header, and headTop the
+	// header's own top: a space dropped there takes the list's first slot.
+	top, headTop, nextY float32
+	rows                []sideRow
 }
 
 type sideRow struct {
@@ -70,7 +94,7 @@ func (l sideList) destination(d sideDrag, y float32) (int, bool) {
 	return to, true
 }
 
-func (l sideList) animate(c *ui.Context, d sideDrag, to int, preview bool) {
+func (l sideList) animate(c *ui.Context, d sideDrag, to int, preview bool, follow bool) {
 	order := l.rows
 	if preview {
 		order = slices.Clone(l.rows)
@@ -88,7 +112,15 @@ func (l sideList) animate(c *ui.Context, d sideDrag, to int, preview bool) {
 		// order, the new layout baseline is subtracted immediately while the
 		// keyed animation retains its current position and velocity.
 		element := c.Resolve(row.element)
-		shown := element.AnimateTo("sidebar-y", y, sideRowMotion)
+		var shown float32
+		if follow && row.value.Kind == "machine" {
+			// A machine folding changes the layout itself: its panel's height
+			// is the animated value, so the groups below follow the layout at
+			// once instead of springing after a target still on the way.
+			shown = element.Jump("sidebar-y", y)
+		} else {
+			shown = element.AnimateTo("sidebar-y", y, sideRowMotion)
+		}
 		element.Translate(0, shown-row.y)
 		if c.Resolve(row.source).Dragging() {
 			// MyGo paints the drag copy independently of the source's opacity.
@@ -101,12 +133,14 @@ func (l sideList) animate(c *ui.Context, d sideDrag, to int, preview bool) {
 type sideGroup struct {
 	element, head ui.Handle
 	height        float32
+	folding       bool
 	spaces        sideList
 }
 
 type sideReorder struct {
-	groups sideList
-	spaces []sideList
+	groups  sideList
+	spaces  []sideList
+	folding bool
 }
 
 type sideRelease struct {
@@ -145,7 +179,7 @@ func (layout sideReorder) update(c *ui.Context, viewport ui.Element, scroll *ui.
 	if over && d.Kind == "machine" {
 		to, valid = layout.groups.destination(d, y)
 	}
-	layout.groups.animate(c, d, to, valid)
+	layout.groups.animate(c, d, to, valid, layout.folding)
 	if drop && valid {
 		if row := layout.groups.rows[to]; row.value != d {
 			move = row.index
@@ -157,10 +191,13 @@ func (layout sideReorder) update(c *ui.Context, viewport ui.Element, scroll *ui.
 		// only the final section extends into the viewport's empty tail.
 		bottom := list.top + list.nextY
 		last := bottom >= layout.groups.nextY
-		if over && d.Kind == "space" && y >= list.top && (y < bottom || last) {
+		// A machine's header is the first slot of its own list, as before the
+		// list moved under the folding panel.
+		inHead := y >= list.headTop && y < list.top
+		if over && d.Kind == "space" && ((y >= list.top && (y < bottom || last)) || inHead) {
 			to, valid = list.destination(d, y)
 		}
-		list.animate(c, d, to, valid)
+		list.animate(c, d, to, valid, false)
 		if drop && valid && list.rows[to].value != d {
 			move = list.rows[to].index
 		}
