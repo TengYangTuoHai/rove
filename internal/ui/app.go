@@ -898,7 +898,7 @@ func (a *App) tab(c *ui.Context, tab *herdr.Tab, active bool) ui.Element {
 	if name == "" || (strings.HasPrefix(name, "tb") && len(name) > 12) {
 		name = a.tr("Terminal")
 	}
-	row := ui.Row(c).Key(tab.ID).Height(29).PaddingX(10).Gap(7).Radius(7).AlignItems(ui.Center).Border(1, t.Chrome).Shrink(1)
+	row := ui.Row(c.Key(tab.ID)).Height(29).PaddingX(10).Gap(7).Radius(7).AlignItems(ui.Center).Border(1, t.Chrome).Shrink(1)
 	row.Background(t.Chrome)
 	color := t.Muted
 	if active {
