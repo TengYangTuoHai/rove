@@ -31,6 +31,11 @@ type palette struct {
 	ansi                                      [16]uint32
 }
 
+// The palettes were traced from herdr-app 0.1.11 (herdr-core 0.1.16)
+// screenshots taken at 2x pixels for a 1280x820 window; resolve turns one into
+// every colour the window draws. The measurements that came with them (heights,
+// gaps, radii, paddings) live in the code that draws each surface, so every
+// value has one copy and it is the copy that runs.
 var graphite = palette{
 	background: 0x17191d,
 	foreground: 0xd2d4d9,

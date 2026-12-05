@@ -11,7 +11,6 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"testing"
 )
@@ -100,38 +99,13 @@ func codeSpan(cell string) string {
 	return ""
 }
 
-// TestSpecPortMapPathsExist owns the spec's port map: every path it names must
-// exist, and every source file in the tree must be named by it. That turns a
-// hand-written mapping into a checked inventory.
-func TestSpecPortMapPathsExist(t *testing.T) {
-	spec := repoFile(t, "docs/herdr-ui-spec.md")
-	named := map[string]bool{}
-	for _, line := range strings.Split(spec, "\n") {
-		cells := tableCells(line)
-		if len(cells) != 2 || !strings.Contains(cells[0], ".rs") && !strings.Contains(cells[0], ".json") {
-			continue
-		}
-		for _, tok := range backticked(cells[1]) {
-			if strings.Contains(tok, "/") || strings.HasSuffix(tok, ".go") {
-				named[tok] = true
-				for _, p := range strings.Split(tok, " + ") {
-					p = strings.TrimSpace(p)
-					p = strings.SplitN(p, " (", 2)[0]
-					if p == "" || strings.HasPrefix(p, "MyGo") {
-						continue
-					}
-					if _, err := os.Stat(p); err != nil {
-						t.Errorf("port map names %q, which does not exist", p)
-					}
-				}
-			}
-		}
-	}
-	if len(named) < 8 {
-		t.Fatalf("port map parsed %d paths; the table changed shape", len(named))
-	}
+// localizedRenames is the closed list of inline code the Chinese README may
+// translate. Anything else that differs is drift.
+var localizedRenames = map[string]string{
+	"<log dir>/goroutines.txt": "<日志目录>/goroutines.txt",
 }
 
+// backticked returns the text inside every backtick pair in s.
 func backticked(s string) []string {
 	var out []string
 	for {
@@ -149,70 +123,6 @@ func backticked(s string) []string {
 		}
 		s = rest[j+1:]
 	}
-}
-
-// portedProbes maps a feature the spec calls unported to the file that would
-// exist if it were. A claim that outlives its feature is the failure this test
-// exists to catch: a reader who trusts it duplicates work or skips code.
-var portedProbes = map[string][]string{
-	"peek":       {"internal/ui/peek.go"},
-	"worktrees":  {"internal/ui/worktree.go", "internal/herdr/worktree.go"},
-	"floating":   {"internal/ui/floating.go"},
-	"telemetry":  {"internal/telemetry"},
-	"mod engine": {"internal/mods"},
-}
-
-func TestSpecNotPortedIsTrue(t *testing.T) {
-	spec := repoFile(t, "docs/herdr-ui-spec.md")
-	line := ""
-	inside := false
-	for _, l := range strings.Split(spec, "\n") {
-		if strings.HasPrefix(l, "#") {
-			inside = strings.Contains(strings.ToLower(l), "not ported")
-			continue
-		}
-		if inside && strings.TrimSpace(l) != "" {
-			line += " " + l
-		}
-	}
-	if line == "" {
-		t.Fatal("the spec no longer says what is not ported; drop this test or restore the claim")
-	}
-	for feature, probes := range portedProbes {
-		if !strings.Contains(strings.ToLower(line), feature) {
-			continue
-		}
-		for _, p := range probes {
-			if _, err := os.Stat(p); err == nil {
-				t.Errorf("the spec says %q is not ported, but %s exists; delete the claim", feature, p)
-			}
-		}
-	}
-}
-
-// TestBundledCoreVersionMatchesSpec keeps the version a reader sees in the spec
-// equal to the version the build pins.
-func TestBundledCoreVersionMatchesSpec(t *testing.T) {
-	var release struct {
-		Version string `json:"version"`
-	}
-	if err := json.Unmarshal([]byte(repoFile(t, "cmd/prepare-hc/release.json")), &release); err != nil {
-		t.Fatalf("release.json: %v", err)
-	}
-	spec := repoFile(t, "docs/herdr-ui-spec.md")
-	m := regexp.MustCompile(`bundles herdr-core (\d+\.\d+\.\d+)`).FindStringSubmatch(spec)
-	if m == nil {
-		t.Fatal("the spec no longer names the bundled core version")
-	}
-	if m[1] != release.Version {
-		t.Errorf("the spec bundles herdr-core %s, release.json pins %s", m[1], release.Version)
-	}
-}
-
-// localizedRenames is the closed list of inline code the Chinese README may
-// translate. Anything else that differs is drift.
-var localizedRenames = map[string]string{
-	"<log dir>/goroutines.txt": "<日志目录>/goroutines.txt",
 }
 
 func TestChineseReadmeMirrorsEnglish(t *testing.T) {

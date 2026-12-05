@@ -19,6 +19,18 @@ import (
 )
 
 // Frame kinds.
+//
+// The core this app bundles (herdr-core 0.1.22, pinned in
+// cmd/prepare-hc/release.json) still speaks protocol generation 1: the method
+// names used here and the kinds below have not changed since 0.1.16. 0.1.19 to
+// 0.1.22 added only chunked upload (terminal.put_begin, put_chunk, put_finish,
+// put_abort, feature put_chunks), the restart_environment feature, and
+// keeps_running_after_logout, logout_linger_user and login_session on
+// machine.list, hello and server.status. Of those, only the linger fields
+// change what the window shows: a remote Linux core that would end its
+// programs at logout is marked in Settings -> Machines, in Add a machine and in
+// the sidebar's machine header, with the `sudo loginctl enable-linger` command
+// to copy.
 const (
 	FrameData   = 0
 	FrameCredit = 1

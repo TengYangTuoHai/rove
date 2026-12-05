@@ -22,6 +22,7 @@ var messageIDs = map[string]string{
 	"Clipboard":                        "clipboard",
 	"Minimum contrast":                 "minimumContrast",
 	"Done":                             "done",
+	"Copy terminal text":               "copyTerminalText",
 	"Needs you":                        "needsYou",
 	"Working":                          "working",
 	"Idle":                             "idle",
