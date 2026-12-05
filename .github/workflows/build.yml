@@ -34,6 +34,23 @@ jobs:
       - name: Test version management and installer collection
         run: go test ./cmd/version ./scripts
 
+      - name: Vet
+        run: go vet ./...
+
+      - name: Check formatting
+        run: |
+          unformatted=$(gofmt -l . | grep -v '^build/' || true)
+          if [ -n "$unformatted" ]; then echo "not gofmt'd:"; echo "$unformatted"; exit 1; fi
+
+      - name: Check translations
+        run: go tool mygo i18n check
+
+      # Owns the README's claim that a committed catalog_gen.go is current.
+      - name: Check generated catalogs are current
+        run: |
+          go tool mygo generate
+          git diff --exit-code
+
       - name: Resolve version and validate release tag
         id: version
         run: go run ./cmd/version ci

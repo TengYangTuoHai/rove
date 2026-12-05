@@ -64,13 +64,6 @@ go run .
 
 Rove looks for its bundled core first, then `hc` or `herdr-core` on `PATH`, followed by the standard core installation locations. `go run .` and `go tool mygo dev` require an installed core unless a development bundle has been prepared.
 
-Run the checks with:
-
-```sh
-go test ./...
-go tool mygo i18n check
-```
-
 ### Goroutine dumps
 
 When the window hangs, send it SIGUSR1 to write the stacks of every goroutine, which a macOS stackshot cannot unwind:
@@ -105,7 +98,7 @@ Rove stores `settings.json`, `keys.json`, and `view.json` in `~/.config/rove` by
 
 Updates are managed in **Settings → Updates**. **Stable** follows stable releases; **Preview** also includes development builds. Automatic installs and background checks can be turned off there. Builds started with `go run .` and installs managed by a package manager cannot update themselves; use the package manager that installed them.
 
-Dragged space order is saved in `view.json` and restored after restarts and machine document refreshes; spaces stay on their original machines. The grouping button beside Agents switches between status and project grouping and remembers your choice. Status grouping follows T3 Code: the agents still in hand lead, and the working ones sit in a bottom shelf that opens itself while it has rows, until you fold it away. A finished turn stays in the list, marked as done rather than moved to a section of its own. Projects are identified by machine and working directory.
+Dragged space order, the agents grouping choice and the working shelf's fold are saved in `view.json` and `settings.json` and restored after restarts.
 
 Rove supports Kitty graphics and sets `DSH_TUI_IMAGE_PROTOCOL=kitty` in new terminals so dsh-tui can use images even when the core's query replies arrive before the window's graphics reply. Explicit protocol choices in Rove's launch environment are preserved. Existing terminals keep their original environment; open a new terminal or launch with `DSH_TUI_IMAGE_PROTOCOL=kitty dsh-tui`.
 
@@ -123,15 +116,7 @@ When a terminal program takes the mouse (btop, tmux and other full-screen TUIs),
 
 ### Translations
 
-Message catalogs are in `internal/i18n/locales`. After changing them, regenerate the Go accessors and check the catalogs:
-
-```sh
-go tool mygo generate
-go tool mygo i18n check
-go test ./...
-```
-
-Include the updated `catalog_gen.go` when committing catalog changes.
+Add a message to every catalog in `internal/i18n/locales`. CI regenerates the accessors, fails on a stale `catalog_gen.go`, and fails on any message a language is missing.
 
 ### Signed updates
 
@@ -143,15 +128,7 @@ With that secret present, `go tool mygo build` writes `update-<target>.json`, a 
 
 The [build workflow](.github/workflows/build.yml) tests and builds the five supported targets. A push to `master` publishes a development prerelease; a `v*` tag matching the version in `mygo.json` publishes a versioned release. Manual runs upload build artifacts without publishing a release.
 
-The planned version is stored in `mygo.json` and can be updated with:
-
-```sh
-go run ./cmd/version
-go run ./cmd/version bump patch
-go run ./cmd/version set 0.2.0-rc.1
-```
-
-A preview stays on the version it previews: when `0.1.5` is the next release, previews are `0.1.5-preview.1`, `0.1.5-preview.2`, and so on, and only the preview counter moves until `0.1.5` ships.
+The planned version is stored in `mygo.json`; `go run ./cmd/version` prints its own usage. A preview stays on the version it previews: when `0.1.5` is the next release, previews are `0.1.5-preview.1`, `0.1.5-preview.2`, and so on, and only the preview counter moves until `0.1.5` ships.
 
 ## License
 

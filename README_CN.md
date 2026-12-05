@@ -64,13 +64,6 @@ go run .
 
 Rove 会先查找应用自带的核心，再查找 `PATH` 中的 `hc` 或 `herdr-core`，最后查找核心的默认安装位置。除非已准备开发用应用包，否则 `go run .` 和 `go tool mygo dev` 需要预先安装核心。
 
-运行检查：
-
-```sh
-go test ./...
-go tool mygo i18n check
-```
-
 ### Goroutine 栈
 
 窗口卡住时，向进程发送 SIGUSR1，写出全部 goroutine 的栈；macOS 的 stackshot 展不开 Go 栈：
@@ -105,7 +98,7 @@ Rove 默认将 `settings.json`、`keys.json` 和 `view.json` 保存在 `~/.confi
 
 更新在 **设置 → 更新** 中管理。**稳定版**只跟随正式版本；**预览版**还会包含开发版本。可在此关闭自动安装和后台检查。通过 `go run .` 运行的构建，以及由包管理器安装的版本，无法自行更新；请使用安装它的包管理器更新。
 
-Spaces 的拖动顺序会保存在 `view.json`，在重启和机器文档刷新后恢复；每个空间仍留在原来的机器中。Agents 标题旁的分组按钮可切换“按状态显示”和“按项目显示”，并记住选择。按状态显示采用 T3 Code 的结构：在手边的任务在前，工作中的任务位于底部 shelf，有任务时自动展开（手动收起后保持收起）。已完成的回合仍留在列表里，只用一个标记表示完成，不再单独分组。项目按机器和工作目录区分。
+Spaces 的拖动顺序、Agents 的分组选择和工作中列表的收起状态会保存在 `view.json` 和 `settings.json`，并在重启后恢复。
 
 Rove 支持 Kitty 图片协议，新建终端会通过 `DSH_TUI_IMAGE_PROTOCOL=kitty` 告知 dsh-tui，避免核心与窗口的探测回包乱序导致图片被误判为不可用。Rove 启动环境中显式设置的协议会保留。已存在的终端保留原环境，可新建终端，或用 `DSH_TUI_IMAGE_PROTOCOL=kitty dsh-tui` 启动。
 
@@ -123,15 +116,7 @@ Rove 支持 Kitty 图片协议，新建终端会通过 `DSH_TUI_IMAGE_PROTOCOL=k
 
 ### 翻译
 
-翻译文件位于 `internal/i18n/locales`。修改后，重新生成 Go 访问代码并检查翻译：
-
-```sh
-go tool mygo generate
-go tool mygo i18n check
-go test ./...
-```
-
-提交翻译修改时，请一并提交更新后的 `catalog_gen.go`。
+在 `internal/i18n/locales` 的每个翻译文件中添加同一条消息。CI 会重新生成访问代码，`catalog_gen.go` 过期或任一语言缺少消息都会失败。
 
 ### 签名的更新
 
@@ -143,15 +128,7 @@ go test ./...
 
 [构建工作流](.github/workflows/build.yml) 会测试并构建五个受支持的目标。推送到 `master` 时发布开发预览版；推送与 `mygo.json` 中版本一致的 `v*` 标签时发布对应版本。手动运行工作流只上传构建产物，不发布 Release。
 
-计划发布的版本保存在 `mygo.json`，可使用以下命令查看和更新：
-
-```sh
-go run ./cmd/version
-go run ./cmd/version bump patch
-go run ./cmd/version set 0.2.0-rc.1
-```
-
-预览版停在它所预览的那个版本上：下一个正式版是 `0.1.5` 时，预览版就是 `0.1.5-preview.1`、`0.1.5-preview.2`……，在 `0.1.5` 发布前只递增 preview 序号。
+计划发布的版本保存在 `mygo.json`，`go run ./cmd/version` 会打印用法。预览版停在它所预览的那个版本上：下一个正式版是 `0.1.5` 时，预览版就是 `0.1.5-preview.1`、`0.1.5-preview.2`……，在 `0.1.5` 发布前只递增 preview 序号。
 
 ## 许可证
 
