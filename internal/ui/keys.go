@@ -31,8 +31,21 @@ var (
 	bindingsOnce bool
 )
 
+// defaultKeyFile names the key map for this system. Linux follows the
+// desktop's SUPER shortcuts; macOS keeps Command, and Windows keeps Ctrl.
+func defaultKeyFile() string {
+	switch runtime.GOOS {
+	case "darwin":
+		return "keys.macos.json"
+	case "linux":
+		return "keys.linux.json"
+	default:
+		return "keys.json"
+	}
+}
+
 // Bindings returns the key bindings, from keys.json when the person has
-// one, else the ones Herdr ships.
+// one, else the ones Rove ships for this system.
 func Bindings() []Binding {
 	if bindingsOnce {
 		return bindings
@@ -40,11 +53,7 @@ func Bindings() []Binding {
 	bindingsOnce = true
 	text, err := os.ReadFile(filepath.Join(AppHome(), "keys.json"))
 	if err != nil {
-		name := "keys.json"
-		if runtime.GOOS == "darwin" {
-			name = "keys.macos.json"
-		}
-		text, _ = fs.ReadFile(assets.Files, name)
+		text, _ = fs.ReadFile(assets.Files, defaultKeyFile())
 	}
 	var doc map[string]map[string]string
 	if json.Unmarshal(text, &doc) != nil {

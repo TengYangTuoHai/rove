@@ -283,6 +283,7 @@ func TestTerminalFindNarrowLight(t *testing.T) {
 func TestTerminalFindDefaultBindings(t *testing.T) {
 	for file, want := range map[string]map[string]string{
 		"keys.macos.json": {"cmd-f": "terminal.find", "cmd-g": "terminal.find_next", "cmd-shift-g": "terminal.find_previous"},
+		"keys.linux.json": {"ctrl-shift-f": "terminal.find", "f3": "terminal.find_next", "shift-f3": "terminal.find_previous"},
 		"keys.json":       {"ctrl-shift-f": "terminal.find", "f3": "terminal.find_next", "shift-f3": "terminal.find_previous"},
 	} {
 		data, err := fs.ReadFile(assets.Files, file)
