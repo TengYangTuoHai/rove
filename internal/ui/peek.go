@@ -66,6 +66,7 @@ func (a *App) startPeek(addr string) {
 	})
 	opts := a.currentTerminalOptions()
 	opts.Conn, opts.Theme = conn, terminalTheme(t)
+	opts.ResizeByConn = conn.resizeByConn()
 	opts.Padding, opts.PaddingColor = terminal.Padding{X: 14, Y: 12}, terminal.PaddingExtend
 	view, err := terminal.New(opts)
 	if err != nil {

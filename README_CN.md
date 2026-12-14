@@ -102,6 +102,16 @@ Spaces 的拖动顺序、Agents 的分组选择和工作中列表的收起状态
 
 Rove 支持 Kitty 图片协议，新建终端会通过 `DSH_TUI_IMAGE_PROTOCOL=kitty` 告知 dsh-tui，避免核心与窗口的探测回包乱序导致图片被误判为不可用。Rove 启动环境中显式设置的协议会保留。已存在的终端保留原环境，可新建终端，或用 `DSH_TUI_IMAGE_PROTOCOL=kitty dsh-tui` 启动。
 
+### Rex 服务器
+
+默认情况下，Rove 展示 [herdr-core](https://github.com/herdrdev/herdr-core) 服务器。设置 `ROVE_SERVER=rex` 后改为展示正在运行的 [Rex](https://github.com/superlogical/rex) 服务器；两种情况下窗口和快捷键完全一致。Rove 从 `REX_SERVER` 读取服务器地址，其值为 `unix:///run/user/1000/rex/server.sock` 或 `tcp://127.0.0.1:7123` 这样的 URL；未设置时，Rove 会检查 `XDG_RUNTIME_DIR` 和常见安装位置。
+
+```sh
+ROVE_SERVER=rex go run .
+```
+
+Rex 在自己的机器上运行自己的块，因此部分 herdr 功能没有对应实现：没有可添加的远程机器列表、没有可显示的分支或 Git 状态、也没有文件上传命令。应用会禁用这些操作，而不是假装它们成功。其余功能——空间、标签页、面板、代理、通知、搜索和渲染——都可在 Rex 服务器上正常使用。
+
 | 操作 | macOS | Linux（Omarchy） | Windows |
 | --- | --- | --- | --- |
 | 命令面板 | `Cmd+Shift+P` | `Super+Shift+P` | `Ctrl+Shift+P` |

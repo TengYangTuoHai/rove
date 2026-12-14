@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/egoist/mygo"
@@ -14,6 +15,7 @@ import (
 
 	"rove/internal/diag"
 	"rove/internal/herdr"
+	"rove/internal/rex"
 	myui "rove/internal/ui"
 )
 
@@ -57,7 +59,7 @@ func main() {
 			}
 			app.SetSystemAppearance(mygo.Theme.IsDark())
 		})
-		session, err := herdr.Connect("", app.Repaint)
+		session, err := connect(app)
 		if err != nil {
 			app.Fail(err)
 			return
@@ -95,4 +97,20 @@ func main() {
 		log.Fatal(err)
 	}
 	os.Exit(0)
+}
+
+// connect reaches the server the window shows. ROVE_SERVER picks it: "herdr"
+// for herdr-core, which is the default, or "rex" for a Rex server on this
+// machine or the one REX_SERVER names. The window is the same either way.
+func connect(app *myui.App) (myui.Backend, error) {
+	switch strings.ToLower(os.Getenv("ROVE_SERVER")) {
+	case "rex":
+		backend, err := rex.Open()
+		if err != nil {
+			return nil, err
+		}
+		backend.OnChange(app.Repaint)
+		return backend, nil
+	}
+	return herdr.Connect("", app.Repaint)
 }

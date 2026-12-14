@@ -27,6 +27,21 @@ type peekStream interface {
 	UseTheme(*terminal.Theme) error
 }
 
+// resizedByConn is a stream that keeps the size of the screen itself, as a
+// server that holds the session's terminal does: its output arrives laid out
+// at the server's grid, so the emulator must take that grid rather than the
+// one this view fits.
+type resizedByConn interface{ ResizeByConn() bool }
+
+// resizeByConn reports whether the view must leave the screen's size to the
+// stream it reads.
+func (c *peekConnection) resizeByConn() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	r, ok := c.conn.(resizedByConn)
+	return ok && r.ResizeByConn()
+}
+
 func newPeekConnection(open func(cols, rows, cellW, cellH int) (peekStream, error)) *peekConnection {
 	return &peekConnection{ready: make(chan struct{}), done: make(chan struct{}), open: open}
 }

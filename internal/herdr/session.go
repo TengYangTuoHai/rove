@@ -1382,6 +1382,14 @@ func (s *Session) Machine() *string {
 // LoadError returns the last error reading the document, if any.
 func (s *Session) LoadError() error { return s.loadErr }
 
+// Close ends the connection to the core. The programs it runs keep running,
+// and a later connection finds them as they were.
+func (s *Session) Close() {
+	if s.Core != nil {
+		s.Core.Close()
+	}
+}
+
 // writeMu serializes document reads with writes and their acknowledgements.
 var writeMu sync.Mutex
 

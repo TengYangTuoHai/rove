@@ -23,6 +23,12 @@ type Attach struct {
 	term   string
 	ch     uint32
 	stream <-chan core.Stream
+	byConn bool                        // the stream's own size is the screen's
+	end    func() error                // why the stream ended, when the backend knows
+	write  func(p []byte) (int, error) // sends what is typed, when it goes elsewhere
+	resize func(cols, rows, cellW, cellH int) error
+	theme  func(fg, bg, cursor ui.Color, cellW, cellH int) error
+	detach func()
 	mu     sync.Mutex
 	buf    []byte
 	size   [2]int
@@ -48,7 +54,15 @@ func (s *Session) Attach(addr string, cols, rows int, fg, bg, cursor ui.Color, c
 	if err != nil {
 		return nil, err
 	}
-	return &Attach{cl: s.Core, term: addr, ch: ch, stream: stream, done: make(chan struct{}), fg: fg, bg: bg, cursor: cursor, cell: [2]int{cellW, cellH}}, nil
+	return NewAttach(s.Core, addr, ch, stream, fg, bg, cursor, cellW, cellH), nil
+}
+
+// NewAttach makes a view of one terminal from the pieces a backend has: the
+// connection to its server, the stream the terminal's output arrives on, and
+// the colors and cell size the view draws with. A backend for another server
+// builds the same Attach, so that what reads it needs no change.
+func NewAttach(cl *core.Client, addr string, ch uint32, stream <-chan core.Stream, fg, bg, cursor ui.Color, cellW, cellH int) *Attach {
+	return &Attach{cl: cl, term: addr, ch: ch, stream: stream, done: make(chan struct{}), fg: fg, bg: bg, cursor: cursor, cell: [2]int{cellW, cellH}}
 }
 
 func displayFacts(fg, bg, cursor ui.Color, cellW, cellH int) map[string]any {
@@ -64,7 +78,9 @@ func (a *Attach) Read(p []byte) (int, error) {
 			n := copy(p, a.buf)
 			a.buf = a.buf[n:]
 			a.mu.Unlock()
-			a.cl.Credit(a.ch, n)
+			if a.cl != nil {
+				a.cl.Credit(a.ch, n)
+			}
 			return n, nil
 		}
 		if a.endErr != nil {
@@ -87,6 +103,10 @@ func (a *Attach) Read(p []byte) (int, error) {
 				a.buf = append(a.buf, item.Data...)
 				a.mu.Unlock()
 			case core.FrameClose:
+				if a.end != nil {
+					a.setEnd(a.end())
+					continue
+				}
 				a.setEnd(streamEnd(item))
 			}
 		}
@@ -132,6 +152,9 @@ func (a *Attach) EndError() error {
 
 // Write sends what is typed to the program.
 func (a *Attach) Write(p []byte) (int, error) {
+	if a.write != nil {
+		return a.write(p)
+	}
 	a.cl.Input(a.ch, p)
 	return len(p), nil
 }
@@ -140,7 +163,12 @@ func (a *Attach) Write(p []byte) (int, error) {
 func (a *Attach) Close() error {
 	a.once.Do(func() {
 		close(a.done)
-		a.cl.Detach(a.ch)
+		switch {
+		case a.detach != nil:
+			a.detach()
+		case a.cl != nil:
+			a.cl.Detach(a.ch)
+		}
 	})
 	return nil
 }
@@ -151,6 +179,9 @@ func (a *Attach) Resize(cols, rows int) error {
 	a.size = [2]int{cols, rows}
 	w, h := a.cell[0], a.cell[1]
 	a.mu.Unlock()
+	if a.resize != nil {
+		return a.resize(cols, rows, w, h)
+	}
 	a.cl.Resize(a.ch, cols, rows)
 	if w > 0 {
 		a.cl.Facts(a.ch, displayFacts(a.fg, a.bg, a.cursor, w, h))
@@ -165,6 +196,9 @@ func (a *Attach) ResizePixels(cols, rows, cellW, cellH int) error {
 	a.cell = [2]int{cellW, cellH}
 	fg, bg, cursor := a.fg, a.bg, a.cursor
 	a.mu.Unlock()
+	if a.resize != nil {
+		return a.resize(cols, rows, cellW, cellH)
+	}
 	a.cl.Resize(a.ch, cols, rows)
 	a.cl.Facts(a.ch, displayFacts(fg, bg, cursor, cellW, cellH))
 	return nil
@@ -180,12 +214,76 @@ func (a *Attach) UseTheme(theme *terminal.Theme) error {
 		a.cursor = theme.Foreground
 	}
 	cell := a.cell
+	fg, bg, cursor := a.fg, a.bg, a.cursor
 	a.mu.Unlock()
+	if a.theme != nil {
+		return a.theme(fg, bg, cursor, cell[0], cell[1])
+	}
 	if cell[0] > 0 {
-		a.cl.Facts(a.ch, displayFacts(a.fg, a.bg, a.cursor, cell[0], cell[1]))
+		a.cl.Facts(a.ch, displayFacts(fg, bg, cursor, cell[0], cell[1]))
 	}
 	return nil
 }
 
+// ResizeByConn reports whether the view must leave the screen's size to the
+// stream it reads. A core client's terminal lays its output out at the size
+// the view tells it, so this is false; a server that keeps the session does
+// the opposite, and sets it true through NewStreamView's caller.
+func (a *Attach) ResizeByConn() bool { return a.byConn }
+
+// SetResizeByConn makes the view take the size of the screen from what it
+// reads, for a server that keeps the session's terminal.
+func (a *Attach) SetResizeByConn(on bool) { a.byConn = on }
+
 // Focus tells the core whether this view has the keyboard.
-func (a *Attach) Focus(focused bool) { a.cl.Focus(a.ch, focused) }
+func (a *Attach) Focus(focused bool) {
+	if a.cl != nil {
+		a.cl.Focus(a.ch, focused)
+	}
+}
+
+// streamSource is the channel a view reads: what a backend pushes when it is
+// not a core client.
+type streamSource func() <-chan core.Stream
+
+// NewView builds an Attach from a channel of core frames, which is how a view
+// of a core client's terminal is made.
+func NewView(next streamSource, write func(p []byte) (int, error), resize func(cols, rows, cellW, cellH int) error, theme func(fg, bg, cursor ui.Color, cellW, cellH int) error, end func() error, detach func(), fg, bg, cursor ui.Color, cellW, cellH int) *Attach {
+	return &Attach{
+		stream: next(),
+		write:  write, resize: resize, theme: theme, end: end, detach: detach,
+		fg: fg, bg: bg, cursor: cursor, cell: [2]int{cellW, cellH},
+		done: make(chan struct{}),
+	}
+}
+
+// Chunk is one read of a terminal's stream, as a backend that is not a core
+// client hands it over: the bytes, or the error that ended the stream.
+type Chunk struct {
+	Data []byte
+	Err  error
+}
+
+// NewStreamView builds a view of a terminal from what a backend pushes at it:
+// the chunks next yields, what is typed through write, and the size and colors
+// through resize and theme. end reports why the stream ended, once it has;
+// detach ends the view. Every function but next may be nil.
+//
+// This is the same Attach a core client's terminal gets, so the window draws
+// either without knowing which server keeps the program.
+func NewStreamView(next func() <-chan Chunk, write func(p []byte) (int, error), resize func(cols, rows, cellW, cellH int) error, theme func(fg, bg, cursor ui.Color, cellW, cellH int) error, end func() error, detach func(), fg, bg, cursor ui.Color, cellW, cellH int) *Attach {
+	frames := make(chan core.Stream, cap(next()))
+	go func() {
+		defer close(frames)
+		for chunk := range next() {
+			if len(chunk.Data) > 0 {
+				frames <- core.Stream{Kind: core.FrameData, Data: chunk.Data}
+			}
+			if chunk.Err != nil {
+				frames <- core.Stream{Kind: core.FrameClose}
+				return
+			}
+		}
+	}()
+	return NewView(func() <-chan core.Stream { return frames }, write, resize, theme, end, detach, fg, bg, cursor, cellW, cellH)
+}

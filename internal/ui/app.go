@@ -43,7 +43,7 @@ const (
 // App is the window's state: the core's world, what the window shows of it,
 // and the terminal views attached to the core's terminals.
 type App struct {
-	S   *herdr.Session
+	S   Backend
 	T   *Theme
 	Win *mygo.Window
 
@@ -162,10 +162,16 @@ type paneTerm struct {
 	lastUsed uint64
 }
 
-// NewApp makes the window's state.
+// NewApp makes the window's state. A nil backend stays nil in the interface
+// it is stored in: a nil *herdr.Session would make a non-nil Backend whose
+// methods panic.
 func NewApp(s *herdr.Session, theme *Theme) *App {
+	var backend Backend
+	if s != nil {
+		backend = s
+	}
 	return &App{
-		S: s, T: theme,
+		S: backend, T: theme,
 		themeName:      "graphite",
 		Zoom:           1,
 		SidebarWidth:   268,
@@ -1504,6 +1510,10 @@ func (a *App) startTerminal(key string, p herdr.PaneInfo, token uint64) {
 	var term *terminal.Terminal
 	opts := a.currentTerminalOptions()
 	opts.Conn, opts.Theme = conn, terminalTheme(t)
+	// A server that keeps the session's terminal lays its output out at the
+	// size it has, so the screen takes that size rather than the one this
+	// view fits.
+	opts.ResizeByConn = conn.resizeByConn()
 	opts.Padding, opts.PaddingColor = terminal.Padding{X: 14, Y: 12}, terminal.PaddingExtend
 	// A paste that holds an image is taken for a pane on another
 	// machine, whose program cannot read this computer's clipboard
@@ -1805,8 +1815,10 @@ func isMac() bool { return osGOOS() == "darwin" }
 
 var _ = time.Now
 
-// Attach gives the window its world once the core is reached.
-func (a *App) Attach(s *herdr.Session) {
+// Attach gives the window its world once the server is reached. A nil
+// backend clears it, so that what reads it sees nil rather than a nil
+// *herdr.Session in a non-nil interface.
+func (a *App) Attach(s Backend) {
 	a.mu.Lock()
 	a.S = s
 	a.mu.Unlock()

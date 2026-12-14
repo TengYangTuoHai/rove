@@ -102,6 +102,16 @@ Dragged space order, the agents grouping choice and the working shelf's fold are
 
 Rove supports Kitty graphics and sets `DSH_TUI_IMAGE_PROTOCOL=kitty` in new terminals so dsh-tui can use images even when the core's query replies arrive before the window's graphics reply. Explicit protocol choices in Rove's launch environment are preserved. Existing terminals keep their original environment; open a new terminal or launch with `DSH_TUI_IMAGE_PROTOCOL=kitty dsh-tui`.
 
+### Rex server
+
+By default Rove shows a [herdr-core](https://github.com/herdrdev/herdr-core) server. Set `ROVE_SERVER=rex` to show a running [Rex](https://github.com/superlogical/rex) server instead; the window and its shortcuts are the same either way. Rove finds the server's socket in `REX_SERVER`, which holds a URL such as `unix:///run/user/1000/rex/server.sock` or `tcp://127.0.0.1:7123`; without it, Rove checks `XDG_RUNTIME_DIR` and the usual install locations.
+
+```sh
+ROVE_SERVER=rex go run .
+```
+
+Rex runs its own blocks on its own machine, so a few herdr features have no Rex equivalent: there is no remote-machine list to add to, no branch or Git status to show, and no file-upload command. The app disables those actions rather than pretending they worked. Everything else — spaces, tabs, panes, agents, notifications, search, and rendering — works against a Rex server.
+
 | Action | macOS | Linux (Omarchy) | Windows |
 | --- | --- | --- | --- |
 | Command palette | `Cmd+Shift+P` | `Super+Shift+P` | `Ctrl+Shift+P` |

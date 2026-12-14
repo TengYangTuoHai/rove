@@ -248,7 +248,7 @@ func (a *App) keepTerminal(addr string) (pane string, front bool, err error) {
 
 // tabReply is a new tab as a command answers it: its space, its tab and the
 // terminal its pane runs.
-func tabReply(s *herdr.Session, spaceID string, tab *herdr.Tab) map[string]any {
+func tabReply(s Backend, spaceID string, tab *herdr.Tab) map[string]any {
 	reply := map[string]any{"space": spaceID, "tab": tab.ID}
 	if panes := s.Panes(tab.ID); len(panes) > 0 {
 		reply["pane"] = panes[0].Pane

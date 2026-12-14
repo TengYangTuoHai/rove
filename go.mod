@@ -3,6 +3,7 @@ module rove
 go 1.27.3
 
 require (
+	github.com/coder/websocket v1.8.16
 	github.com/ebitengine/purego v0.11.1
 	// v0.11.1 includes mygo #2374, which frees the text systems of ended
 	// Testers; without it our UI tests grow past 5 GB.
