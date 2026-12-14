@@ -1,19 +1,25 @@
 {
-  "name": "Rove",
-  "identifier": "dev.rove.app",
-  "version": "0.1.5-preview.5",
-  "out": "build",
-  "icon": "resources/icon.png",
-  "linux": {
-    "depends": ["libnotify-bin", "libnotify4"]
+  "buildCommand": "go run ./cmd/prepare-hc",
+  "i18n": {
+    "dir": "internal/i18n/locales",
+    "source": "en"
   },
+  "icon": "resources/icon.png",
+  "identifier": "dev.rove.app",
+  "linux": {
+    "depends": [
+      "libnotify-bin",
+      "libnotify4"
+    ]
+  },
+  "macos": {
+    "minimumSystemVersion": "13.0"
+  },
+  "name": "Rove",
+  "out": "build",
   "updates": {
     "publicKey": "e+qs8ruFcpR/yW2iDRJ+gKiNHaGVw40I0hYgmgBN67I=",
     "github": "TengYangTuoHai/rove"
   },
-  "i18n": { "dir": "internal/i18n/locales", "source": "en" },
-  "buildCommand": "go run ./cmd/prepare-hc",
-  "macos": {
-    "minimumSystemVersion": "13.0"
-  }
+  "version": "0.1.5-preview.6"
 }
