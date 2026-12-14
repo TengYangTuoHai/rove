@@ -27,41 +27,131 @@ func repoFile(t *testing.T, name string) string {
 	return string(b)
 }
 
-// keyFromLabel turns a README shortcut cell such as `Cmd+Shift+P` into the
-// name keys.json uses: `cmd-shift-p`.
-func keyFromLabel(label string) string {
-	return strings.ToLower(strings.ReplaceAll(label, "+", "-"))
+// shortcutColumns names the key file each README shortcut column documents.
+// The column header is the claim; adding a platform means adding its file.
+var shortcutColumns = map[string]string{
+	"macOS":           "internal/assets/files/keys.macos.json",
+	"Linux (Omarchy)": "internal/assets/files/keys.linux.json",
+	"Windows":         "internal/assets/files/keys.json",
+}
+
+// punctuationNames spells a one-character key the way the key files do, so a
+// README cell that writes the glyph still names a real binding.
+var punctuationNames = map[string]string{
+	",": "comma", ".": "period", "/": "slash", "\\": "backslash",
+	";": "semicolon", "'": "quote", "[": "bracketleft", "]": "bracketright",
+	"`": "backquote", "-": "minus", "=": "equal",
+}
+
+// labelKeys expands a README shortcut cell such as `Cmd+Shift+P`, `Super+1…0`
+// or `Cmd+Alt+←↑→↓` into the names keys.json may use: `cmd-shift-p`,
+// `super-1`, `cmd-alt-left`. Each element lists the spellings one chord may
+// take, so a cell that writes `Cmd+,` accepts a file that spells `cmd-comma`.
+// A cell that names no single chord yields nothing to check.
+func labelKeys(cell string) [][]string {
+	label := codeSpan(cell)
+	if label == "" || strings.Contains(label, "—") {
+		return nil
+	}
+	prefix := ""
+	if i := strings.LastIndex(label, "+"); i >= 0 {
+		prefix = strings.ToLower(strings.ReplaceAll(label[:i], "+", "-")) + "-"
+		label = label[i+1:]
+	}
+	var out [][]string
+	for _, tok := range strings.FieldsFunc(label, func(r rune) bool {
+		return strings.ContainsRune("…/↑↓←→", r)
+	}) {
+		tok = strings.ToLower(tok)
+		var names []string
+		for _, name := range []string{tok, punctuationNames[tok]} {
+			if name != "" {
+				names = append(names, prefix+name)
+			}
+		}
+		out = append(out, names)
+	}
+	return out
+}
+
+// platformColumns maps a shortcut table header's column indexes to the key file
+// each one documents. A header names at least two platforms; a body row names
+// none, which is how the two are told apart.
+func platformColumns(cells []string) map[int]string {
+	out := map[int]string{}
+	for i, c := range cells {
+		if file, ok := shortcutColumns[c]; ok {
+			out[i] = file
+		}
+	}
+	return out
+}
+
+// widestColumn is the highest index a shortcut table's platform columns reach.
+func widestColumn(columns map[int]string) int {
+	widest := 0
+	for i := range columns {
+		if i > widest {
+			widest = i
+		}
+	}
+	return widest
 }
 
 // TestReadmeShortcutsMatchShippedBindings owns the shortcut table: a table row
 // that names a key the shipped bindings do not have is a lie a reader cannot
-// detect. Both platforms are checked.
+// detect. Every platform column is checked against its own shipped file.
 func TestReadmeShortcutsMatchShippedBindings(t *testing.T) {
-	readme := repoFile(t, "README.md")
-	rows := 0
-	for _, line := range strings.Split(readme, "\n") {
+	readme := strings.Split(repoFile(t, "README.md"), "\n")
+	columns := map[int]string{}
+	rows, checked := 0, map[string]int{}
+	for _, line := range readme {
 		cells := tableCells(line)
-		if len(cells) != 3 {
+		if len(cells) == 0 {
+			columns = map[int]string{}
 			continue
 		}
-		mac, linux := codeSpan(cells[1]), codeSpan(cells[2])
-		if !strings.HasPrefix(mac, "Cmd") || !strings.HasPrefix(linux, "Ctrl") {
+		if matched := platformColumns(cells); len(matched) >= 2 {
+			columns = matched
+			continue
+		}
+		if len(columns) == 0 || len(cells) <= widestColumn(columns) {
 			continue
 		}
 		rows++
-		for file, key := range map[string]string{
-			"internal/assets/files/keys.macos.json": keyFromLabel(mac),
-			"internal/assets/files/keys.json":       keyFromLabel(linux),
-		} {
-			if !hasBinding(t, file, key) {
-				t.Errorf("%s documents %q as %q, but %s has no binding for %q",
-					cells[0], mac, cells[2], file, key)
+		for i, file := range columns {
+			cell := cells[i]
+			chords := labelKeys(cell)
+			if len(chords) == 0 {
+				continue
+			}
+			checked[file]++
+			for _, names := range chords {
+				if !hasAnyBinding(t, file, names) {
+					t.Errorf("%s documents %q, but %s has no binding for %q",
+						cells[0], codeSpan(cell), file, names[0])
+				}
 			}
 		}
 	}
 	if rows < 5 {
 		t.Fatalf("parsed only %d shortcut rows from README.md; the table or its shape changed", rows)
 	}
+	for header, file := range shortcutColumns {
+		if checked[file] == 0 {
+			t.Errorf("the %s column of the shortcut table documents no binding", header)
+		}
+	}
+}
+
+func hasAnyBinding(t *testing.T, file string, names []string) bool {
+	t.Helper()
+	for _, name := range names {
+		if hasBinding(t, file, name) {
+			return true
+		}
+	}
+	return false
 }
 
 func hasBinding(t *testing.T, file, key string) bool {
