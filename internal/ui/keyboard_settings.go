@@ -6,7 +6,6 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"runtime"
 	"sort"
 	"strings"
 
@@ -18,11 +17,7 @@ import (
 type keyDocument map[string]map[string]string
 
 func defaultKeyDocument() (keyDocument, error) {
-	name := "keys.json"
-	if runtime.GOOS == "darwin" {
-		name = "keys.macos.json"
-	}
-	data, err := fs.ReadFile(assets.Files, name)
+	data, err := fs.ReadFile(assets.Files, defaultKeyFile())
 	if err != nil {
 		return nil, err
 	}

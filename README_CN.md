@@ -102,15 +102,26 @@ Spaces 的拖动顺序、Agents 的分组选择和工作中列表的收起状态
 
 Rove 支持 Kitty 图片协议，新建终端会通过 `DSH_TUI_IMAGE_PROTOCOL=kitty` 告知 dsh-tui，避免核心与窗口的探测回包乱序导致图片被误判为不可用。Rove 启动环境中显式设置的协议会保留。已存在的终端保留原环境，可新建终端，或用 `DSH_TUI_IMAGE_PROTOCOL=kitty dsh-tui` 启动。
 
-| 操作 | macOS | Linux / Windows |
-| --- | --- | --- |
-| 命令面板 | `Cmd+Shift+P` | `Ctrl+Shift+P` |
-| 新建空间 | `Cmd+N` | `Ctrl+Shift+N` |
-| 新建标签页 | `Cmd+T` | `Ctrl+Shift+T` |
-| 向右分屏 | `Cmd+D` | `Ctrl+Shift+O` |
-| 向下分屏 | `Cmd+Shift+D` | `Ctrl+Shift+E` |
-| 搜索终端 | `Cmd+F` | `Ctrl+Shift+F` |
-| 设置 | `Cmd+,` | `Ctrl+,` |
+| 操作 | macOS | Linux（Omarchy） | Windows |
+| --- | --- | --- | --- |
+| 命令面板 | `Cmd+Shift+P` | `Super+Shift+P` | `Ctrl+Shift+P` |
+| 新建空间 | `Cmd+N` | `Super+N` | `Ctrl+Shift+N` |
+| 新建标签页 | `Cmd+T` | `Super+T` | `Ctrl+Shift+T` |
+| 关闭标签页 | `Cmd+Shift+W` | `Super+W` | `Ctrl+Shift+W` |
+| 向右分屏 | `Cmd+D` | `Super+D` | `Ctrl+Shift+O` |
+| 向下分屏 | `Cmd+Shift+D` | `Super+Shift+D` | `Ctrl+Shift+E` |
+| 搜索终端 | `Cmd+F` | `Ctrl+Shift+F` | `Ctrl+Shift+F` |
+| 设置 | `Cmd+,` | `Super+,` | `Ctrl+,` |
+| 切换空间 | `Ctrl+1…9` | `Super+1…0` | `Alt+1…9` |
+| 切换标签页 | `Ctrl+Tab` | `Super+Tab` | `Ctrl+Tab` |
+| 聚焦窗格 | `Cmd+Alt+←↑→↓` | `Super+←↑→↓` | `Alt+H/J/K/L` |
+| 退出 | `Cmd+Q` | `Super+Q` | — |
+
+在 Omarchy 上，Rove 跟随桌面的 `SUPER`（Command）键位，不再单独维护一套
+Alt/Ctrl 逻辑。Hyprland 会先截获这些组合键，所以请按
+[docs/omarchy.md](docs/omarchy.md) 加一段透传：Rove 获焦时把组合键交给应用，
+其它窗口仍使用原来的 Omarchy 快捷键。`Super+F` 仍是全屏，因此终端搜索保留
+`Ctrl+Shift+F`。
 
 终端里的程序接管鼠标时（btop、tmux 等全屏 TUI），按住 `Shift` 拖拽可在本地选中文字；也可以右键面板标题选择“复制终端文本”，或在命令面板运行同一命令。本地和远端空间行为一致。
 

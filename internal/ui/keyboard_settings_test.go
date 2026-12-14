@@ -29,10 +29,10 @@ func TestShortcutSettingsPersistsAndRejectsConflicts(t *testing.T) {
 	if err := changeKey("global", "pane.split:right", "super-d", "super-shift-x"); err != nil {
 		t.Fatal(err)
 	}
-	if got := KeyFor("pane.split:right"); got != "ctrl-shift-o" && got != "super-shift-x" {
+	if got := KeyFor("pane.split:right"); got != "super-shift-x" {
 		t.Fatalf("binding = %q", got)
 	}
-	if err := changeKey("global", "pane.split:right", "super-shift-x", "ctrl-shift-e"); err == nil || !strings.Contains(err.Error(), "already used") {
+	if err := changeKey("global", "pane.split:right", "super-shift-x", "super-shift-d"); err == nil || !strings.Contains(err.Error(), "already used") {
 		t.Fatalf("conflict = %v", err)
 	}
 	bindings, bindingsOnce = nil, false
@@ -77,7 +77,7 @@ func TestShortcutSettingsRecording(t *testing.T) {
 	if !tt.HasText("Press shortcut…") {
 		t.Fatalf("recorder did not open: action=%q section=%q", app.settings.KeyAction, app.settings.Section)
 	}
-	tt.Key(myui.Ctrl|myui.Shift, myui.KeyE)
+	tt.Key(myui.Super|myui.Shift, myui.KeyD)
 	tt.Frame()
 	if app.settings.KeyAction == "" || !strings.Contains(app.settings.KeyError, "already in use") {
 		t.Fatalf("conflicting key was accepted: %q", app.settings.KeyError)

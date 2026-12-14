@@ -1,6 +1,8 @@
 package ui
 
 import (
+	"runtime"
+	"strings"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -22,5 +24,43 @@ func TestParseBindingSuperIsPhysicalSuper(t *testing.T) {
 				t.Fatalf("parseBinding(%q) = %v, %v, %v", tc.binding, mods, key, ok)
 			}
 		})
+	}
+}
+
+func TestLinuxDefaultsUseDesktopSuperChords(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("Linux default shortcuts")
+	}
+	isolateShortcutSettings(t)
+	for action, want := range map[string]string{
+		"space.select:1":  "super-1",
+		"space.select:10": "super-0",
+		"tab.new":         "super-t",
+		"tab.close":       "super-w",
+		"pane.go:left":    "super-left",
+		"pane.swap:left":  "super-shift-left",
+		"app.palette":     "super-shift-p",
+		"app.help":        "super-k",
+	} {
+		if got := KeyFor(action); got != want {
+			t.Errorf("%s = %q, want %q", action, got, want)
+		}
+	}
+	for _, b := range Bindings() {
+		if strings.HasPrefix(b.Keys, "alt-") {
+			t.Errorf("legacy Alt binding %q still ships for %s", b.Keys, b.Action)
+		}
+	}
+}
+
+func TestLinuxDefaultBindingsParse(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("Linux default shortcuts")
+	}
+	isolateShortcutSettings(t)
+	for _, b := range Bindings() {
+		if _, _, ok := parseBinding(b.Keys); !ok {
+			t.Errorf("default %q for %s does not parse", b.Keys, b.Action)
+		}
 	}
 }

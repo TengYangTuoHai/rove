@@ -102,15 +102,27 @@ Dragged space order, the agents grouping choice and the working shelf's fold are
 
 Rove supports Kitty graphics and sets `DSH_TUI_IMAGE_PROTOCOL=kitty` in new terminals so dsh-tui can use images even when the core's query replies arrive before the window's graphics reply. Explicit protocol choices in Rove's launch environment are preserved. Existing terminals keep their original environment; open a new terminal or launch with `DSH_TUI_IMAGE_PROTOCOL=kitty dsh-tui`.
 
-| Action | macOS | Linux / Windows |
-| --- | --- | --- |
-| Command palette | `Cmd+Shift+P` | `Ctrl+Shift+P` |
-| New space | `Cmd+N` | `Ctrl+Shift+N` |
-| New tab | `Cmd+T` | `Ctrl+Shift+T` |
-| Split right | `Cmd+D` | `Ctrl+Shift+O` |
-| Split down | `Cmd+Shift+D` | `Ctrl+Shift+E` |
-| Find in terminal | `Cmd+F` | `Ctrl+Shift+F` |
-| Settings | `Cmd+,` | `Ctrl+,` |
+| Action | macOS | Linux (Omarchy) | Windows |
+| --- | --- | --- | --- |
+| Command palette | `Cmd+Shift+P` | `Super+Shift+P` | `Ctrl+Shift+P` |
+| New space | `Cmd+N` | `Super+N` | `Ctrl+Shift+N` |
+| New tab | `Cmd+T` | `Super+T` | `Ctrl+Shift+T` |
+| Close tab | `Cmd+Shift+W` | `Super+W` | `Ctrl+Shift+W` |
+| Split right | `Cmd+D` | `Super+D` | `Ctrl+Shift+O` |
+| Split down | `Cmd+Shift+D` | `Super+Shift+D` | `Ctrl+Shift+E` |
+| Find in terminal | `Cmd+F` | `Ctrl+Shift+F` | `Ctrl+Shift+F` |
+| Settings | `Cmd+,` | `Super+,` | `Ctrl+,` |
+| Switch space | `Ctrl+1…9` | `Super+1…0` | `Alt+1…9` |
+| Switch tab | `Ctrl+Tab` | `Super+Tab` | `Ctrl+Tab` |
+| Focus pane | `Cmd+Alt+←↑→↓` | `Super+←↑→↓` | `Alt+H/J/K/L` |
+| Quit | `Cmd+Q` | `Super+Q` | — |
+
+On Omarchy, Rove follows the desktop's `SUPER` (Command) chords instead of
+keeping an Alt/Ctrl scheme of its own. Hyprland claims those chords before a
+window sees them, so add the short pass-through in
+[docs/omarchy.md](docs/omarchy.md) once; it lets Rove receive its chords while
+focused and leaves every other window's Omarchy shortcut unchanged. `Super+F`
+stays fullscreen, so terminal search remains `Ctrl+Shift+F`.
 
 When a terminal program takes the mouse (btop, tmux and other full-screen TUIs), hold `Shift` while dragging to select text locally. You can also right-click the pane header and choose Copy terminal text, or run the same command from the command palette. This works the same in local and remote spaces.
 
