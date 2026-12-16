@@ -207,17 +207,29 @@ type Foreground struct {
 	Cwd  string   `json:"cwd"`
 }
 
+// ShellInFront reports whether the terminal's own shell is the process in
+// front of it again, as at a prompt after a job ends. A command the shell
+// runs, a nested shell, or an unknown foreground process is not the prompt.
+func (t *Terminal) ShellInFront() bool {
+	if t == nil || t.Pid == nil {
+		return false
+	}
+	fg := t.Foreground
+	if fg == nil || fg.Pid <= 0 || fg.Pid != *t.Pid {
+		return false
+	}
+	name := fg.Name
+	if len(fg.Argv) > 0 {
+		name = fg.Argv[0]
+	}
+	return inList(shellNames, base(name)) && !shellCommand(fg.Argv)
+}
+
 // activeStatus ignores a retained report once the original shell owns the
 // foreground again. The terminal itself remains live after its agent exits.
 func (t *Terminal) activeStatus() *Status {
-	if fg := t.Foreground; fg != nil && t.Pid != nil && fg.Pid > 0 && fg.Pid == *t.Pid {
-		name := fg.Name
-		if len(fg.Argv) > 0 {
-			name = fg.Argv[0]
-		}
-		if inList(shellNames, base(name)) && !shellCommand(fg.Argv) {
-			return nil
-		}
+	if t.ShellInFront() {
+		return nil
 	}
 	return t.Status
 }

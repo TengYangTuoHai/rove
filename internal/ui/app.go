@@ -160,6 +160,9 @@ type paneTerm struct {
 	term     *terminal.Terminal
 	conn     peekStream
 	lastUsed uint64
+	// atPrompt remembers whether the terminal's shell last owned the
+	// foreground, so that a program's pointer shape is cleared once it exits.
+	atPrompt bool
 }
 
 // NewApp makes the window's state. A nil backend stays nil in the interface
@@ -1479,6 +1482,7 @@ func (a *App) terminalFor(p herdr.PaneInfo) *terminal.Terminal {
 		a.termUsed++
 		entry.lastUsed = a.termUsed
 		a.mu.Unlock()
+		a.resetPointerShapeAtPrompt(entry.term, entry.addr, &entry.atPrompt)
 		return entry.term
 	}
 	if a.starting[key] || a.failedTerms[key] {
@@ -1542,7 +1546,8 @@ func (a *App) startTerminal(key string, p herdr.PaneInfo, token uint64) {
 	term.SetFont(a.terminalStyle)
 	term.SetMinimumContrast(a.terminalPrefs.contrast)
 	a.termUsed++
-	entry := &paneTerm{key: key, pane: p.Pane, addr: p.Terminal, term: term, conn: conn, lastUsed: a.termUsed}
+	atPrompt := a.terminalAtPrompt(p.Terminal)
+	entry := &paneTerm{key: key, pane: p.Pane, addr: p.Terminal, term: term, conn: conn, lastUsed: a.termUsed, atPrompt: atPrompt}
 	a.terms[key] = entry
 	delete(a.starting, key)
 	delete(a.startTokens, key)

@@ -13,12 +13,13 @@ import (
 // no pane of its own, seen where it runs, as Herdr's peek shows it. The
 // attachment starts in the background, and ends when the overlay closes.
 type peekState struct {
-	addr    string
-	term    *terminal.Terminal
-	conn    *herdr.Attach
-	focused bool   // the bar's terminal has taken the keyboard
-	kept    bool   // the keep answered, and the look closes
-	err     string // why the terminal cannot be looked at
+	addr     string
+	term     *terminal.Terminal
+	conn     *herdr.Attach
+	focused  bool   // the bar's terminal has taken the keyboard
+	kept     bool   // the keep answered, and the look closes
+	err      string // why the terminal cannot be looked at
+	atPrompt bool   // the shell last owned the foreground
 }
 
 // peekWords is how the bar words a terminal's status, as Herdr's peek does.
@@ -74,6 +75,7 @@ func (a *App) startPeek(addr string) {
 		a.peekFailed(addr, err)
 		return
 	}
+	atPrompt := a.terminalAtPrompt(addr)
 	a.mu.Lock()
 	if a.peek.addr != addr {
 		// Another terminal was peeked at meanwhile, or the look closed: this
@@ -85,6 +87,7 @@ func (a *App) startPeek(addr string) {
 	view.SetFont(a.terminalStyle)
 	view.SetMinimumContrast(a.terminalPrefs.contrast)
 	a.peek.term = view
+	a.peek.atPrompt = atPrompt
 	a.mu.Unlock()
 	a.Repaint()
 }
@@ -170,6 +173,7 @@ func (a *App) peekOverlay(c *ui.Context) {
 					ui.Text(c, a.tr("Opening the terminal…")).FontSize(a.fontSize(12.5)).TextColor(t.Dim)
 				})
 			default:
+				a.resetPeekPointerShape(st.addr, st.term)
 				view := terminal.View(c, st.term).Fill()
 				if !st.focused && a.find.key != "peek|"+st.addr {
 					a.mu.Lock()
