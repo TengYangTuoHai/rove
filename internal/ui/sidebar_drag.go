@@ -53,14 +53,14 @@ type sideList struct {
 }
 
 type sideRow struct {
-	// Handles, not build values: these rows outlive the pass that made them.
-	element, source ui.Handle
+	// Build-pass values: the row is built and laid out in one pass.
+	element, source ui.Element
 	value           sideDrag
 	index           int // the 1-based position the session accepts
 	y, height       float32
 }
 
-func (l *sideList) add(element, source ui.Handle, value sideDrag, index int, height float32) {
+func (l *sideList) add(element, source ui.Element, value sideDrag, index int, height float32) {
 	l.rows = append(l.rows, sideRow{element: element, source: source, value: value, index: index, y: l.nextY, height: height})
 	l.nextY += height + sideRowGap
 }
@@ -99,7 +99,7 @@ func (l sideList) destination(d sideDrag, y float32) (int, bool) {
 	return to, true
 }
 
-func (l sideList) animate(c *ui.Context, d sideDrag, to int, preview bool, follow bool) {
+func (l sideList) animate(d sideDrag, to int, preview bool, follow bool) {
 	order := l.rows
 	if preview {
 		order = slices.Clone(l.rows)
@@ -116,7 +116,7 @@ func (l sideList) animate(c *ui.Context, d sideDrag, to int, preview bool, follo
 		// Animate absolute parent coordinates. When a drop changes the real
 		// order, the new layout baseline is subtracted immediately while the
 		// keyed animation retains its current position and velocity.
-		element := c.Resolve(row.element)
+		element := row.element
 		var shown float32
 		if follow {
 			// A machine or space folding changes the layout itself: its
@@ -128,7 +128,7 @@ func (l sideList) animate(c *ui.Context, d sideDrag, to int, preview bool, follo
 			shown = element.AnimateTo("sidebar-y", y, sideRowMotion)
 		}
 		element.Translate(0, shown-row.y)
-		if c.Resolve(row.source).Dragging() {
+		if row.source.Dragging() {
 			// MyGo paints the drag copy independently of the source's opacity.
 			element.Opacity(0)
 		}
@@ -137,7 +137,7 @@ func (l sideList) animate(c *ui.Context, d sideDrag, to int, preview bool, follo
 }
 
 type sideGroup struct {
-	element, head ui.Handle
+	element, head ui.Element
 	height        float32
 	folding       bool
 	spaces        sideList
@@ -187,7 +187,7 @@ func (layout sideReorder) update(c *ui.Context, viewport ui.Element, scroll *ui.
 	if over && d.Kind == "machine" {
 		to, valid = layout.groups.destination(d, y)
 	}
-	layout.groups.animate(c, d, to, valid, layout.folding)
+	layout.groups.animate(d, to, valid, layout.folding)
 	if drop && valid {
 		if row := layout.groups.rows[to]; row.value != d {
 			move = row.index
@@ -205,7 +205,7 @@ func (layout sideReorder) update(c *ui.Context, viewport ui.Element, scroll *ui.
 		if over && d.Kind == "space" && ((y >= list.top && (y < bottom || last)) || inHead) {
 			to, valid = list.destination(d, y)
 		}
-		list.animate(c, d, to, valid, layout.folding)
+		list.animate(d, to, valid, layout.folding)
 		if drop && valid && list.rows[to].value != d {
 			move = list.rows[to].index
 		}
@@ -217,7 +217,7 @@ func (layout sideReorder) update(c *ui.Context, viewport ui.Element, scroll *ui.
 		if over && d.Kind == "tab" && d.From == list.ID && y >= list.top && y < bottom {
 			to, valid = list.destination(d, y)
 		}
-		list.animate(c, d, to, valid, false)
+		list.animate(d, to, valid, false)
 		if drop && valid && list.rows[to].value != d {
 			move = list.rows[to].index
 		}

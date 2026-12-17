@@ -95,20 +95,20 @@ func spaceTabsContentHeight(n int) float32 {
 // spaceItem draws a space and, while it is open, its tabs beneath it. relY is
 // the space row's top in the scroll content; the tab drag list appended to
 // tabs sits under that row.
-func (a *App) spaceItem(c *ui.Context, sp *herdr.Space, places []*herdr.Space, states map[string]spaceState, relY float32, tabs *[]sideList) (element, source ui.Handle, height float32, folding bool) {
+func (a *App) spaceItem(c *ui.Context, sp *herdr.Space, places []*herdr.Space, states map[string]spaceState, relY float32, tabs *[]sideList) (element, source ui.Element, height float32, folding bool) {
 	folded := a.spaceFolded(sp.ID)
 	open := float32(1)
 	if folded {
 		open = 0
 	}
 	item := ui.Column(c.Key("space-item:" + sp.ID)).FillWidth().Transition(sideRowTransition)
-	item.Bind(&element)
+	element = item
 	progress := item.AnimateTo("fold", open, sideRowMotion)
 	content := spaceTabsContentHeight(len(sp.Tabs))
 	height = sideRowHeight + progress*content
 	folding = (folded && progress > 0) || (!folded && progress < 1)
 	item.Children(func() {
-		a.spaceRow(c, sp, places, states).Bind(&source)
+		source = a.spaceRow(c, sp, places, states)
 		if len(sp.Tabs) == 0 || (folded && progress == 0) {
 			return
 		}
@@ -123,11 +123,10 @@ func (a *App) spaceItem(c *ui.Context, sp *herdr.Space, places []*herdr.Space, s
 			ui.Column(c).FillWidth().Padding(sideRowGap, 0, 0, 0).Gap(sideRowGap).Children(func() {
 				list := sideList{ID: sp.ID, top: relY + sideRowHeight + sideRowGap}
 				for i, tab := range sp.Tabs {
-					var handle ui.Handle
-					row := a.sideTabRow(c, sp, tab, sp.Active && tab.Active).Bind(&handle)
+					row := a.sideTabRow(c, sp, tab, sp.Active && tab.Active)
 					drag := sideDrag{Kind: "tab", ID: tab.ID, From: sp.ID}
 					row.Drag(drag)
-					list.add(handle, handle, drag, i+1, spaceTabHeight)
+					list.add(row, row, drag, i+1, spaceTabHeight)
 				}
 				*tabs = append(*tabs, list)
 			})
@@ -1284,10 +1283,10 @@ func (a *App) machineGroup(c *ui.Context, name string, places []*herdr.Space, ma
 		open = 0
 	}
 	progress := element.AnimateTo("fold", open, sideRowMotion)
-	element.Bind(&group.element)
+	group.element = element
 	element.Children(func() {
 		head := ui.Row(c.Key("header")).Height(sideRowHeight).FillWidth().PaddingX(8).Gap(7).Radius(8).AlignItems(ui.Center)
-		head.Bind(&group.head)
+		group.head = head
 		head.Cursor(ui.CursorPointer)
 		var plus ui.Element
 		head.Children(func() {
