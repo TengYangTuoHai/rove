@@ -99,10 +99,10 @@ func TestPaneDividerSavesOnlyAfterReleaseWithoutBlockingFrames(t *testing.T) {
 			}
 			x, y := float32(500), float32(300)
 			dx, dy := float32(40), float32(0)
-			extent := float32(1000 - 16 - paneGap)
+			extent := float32(1000 - paneGap)
 			if tc.axis == "column" {
-				y, dx, dy = 307, 0, 40
-				extent = 600 - 42 - 28 - 16 - paneGap
+				y, dx, dy = 300, 0, 40
+				extent = 600 - paneGap
 			}
 			step("press", func() { tt.Press(x, y) })
 			if !app.paneDrag {

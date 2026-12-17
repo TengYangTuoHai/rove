@@ -42,11 +42,9 @@ func TestHeadersLeaveRoomForNativeWindowControls(t *testing.T) {
 				if dir := os.Getenv("CHROME_SHOT_DIR"); dir != "" {
 					writeChromeShot(t, tt, filepath.Join(dir, name+".png"))
 				}
-				labels := []string{"Files", "Changes"}
+				var labels []string
 				if open {
-					labels = append(labels, "Search", "Hide sidebar", "Rove")
-				} else {
-					labels = append(labels, "Show sidebar")
+					labels = []string{"Rove", "Search", "Hide sidebar"}
 				}
 				check := func(bar myui.TitleBar) {
 					t.Helper()
@@ -80,12 +78,12 @@ func TestHeadersLeaveRoomForNativeWindowControls(t *testing.T) {
 				app.Zoom = 1.5
 				tt.Frame()
 				check(tc.bar)
-				label := "Show sidebar"
 				if open {
-					label = "Hide sidebar"
-				}
-				if err := tt.Click(label); err != nil {
-					t.Fatal(err)
+					if err := tt.Click("Hide sidebar"); err != nil {
+						t.Fatal(err)
+					}
+				} else {
+					app.toggleSidebar()
 				}
 				if app.SidebarOpen == open {
 					t.Fatal("sidebar toggle no longer responds beside the native controls")
@@ -95,28 +93,20 @@ func TestHeadersLeaveRoomForNativeWindowControls(t *testing.T) {
 	}
 }
 
-// A desktop theme can request a taller header than Rove's usual tab row.
+// A desktop theme can request a taller sidebar brand than Rove's usual row.
 func TestNativeTitleBarHeightKeepsContentBelowControls(t *testing.T) {
-	for _, header := range []string{"brand", "tabs"} {
-		t.Run(header, func(t *testing.T) {
-			app := NewApp(&herdr.Session{}, ThemeByName("graphite"))
-			tt := myui.NewTester(func(c *myui.Context) {
-				app.W, app.H = c.Size()
-				myui.Column(c).Fill().Children(func() {
-					if header == "brand" {
-						app.brand(c)
-					} else {
-						app.tabsBar(c)
-					}
-					myui.Text(c, "Content below header")
-				})
-			}, 1000, 600)
-			tt.SetTitleBar(myui.TitleBar{Height: 64, Left: 120})
-			r, ok := tt.Find("Content below header")
-			if !ok || r.Y < 64 {
-				t.Fatalf("content at %+v overlaps the 64 DIP native title bar", r)
-			}
+	app := NewApp(&herdr.Session{}, ThemeByName("graphite"))
+	tt := myui.NewTester(func(c *myui.Context) {
+		app.W, app.H = c.Size()
+		myui.Column(c).Fill().Children(func() {
+			app.brand(c)
+			myui.Text(c, "Content below header")
 		})
+	}, 1000, 600)
+	tt.SetTitleBar(myui.TitleBar{Height: 64, Left: 120})
+	r, ok := tt.Find("Content below header")
+	if !ok || r.Y < 64 {
+		t.Fatalf("content at %+v overlaps the 64 DIP native title bar", r)
 	}
 }
 

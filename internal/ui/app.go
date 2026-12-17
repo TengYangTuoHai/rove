@@ -778,18 +778,13 @@ func (a *App) footerRow(c *ui.Context, icon, label string, dim bool, action func
 	}
 }
 
-// work is the top bar, the panes and the status bar.
+// work lets the panes fill the right side of the window.
 func (a *App) work(c *ui.Context) {
-	t := a.T
-	ui.Column(c).Grow(1).FillHeight().Children(func() {
-		a.tabsBar(c)
-		ui.Row(c).Grow(1).FillWidth().Background(t.Canvas).Padding(8).Gap(8).Children(func() {
-			ui.Box(c).Grow(1).FillHeight().Children(func() { a.paneArea(c) })
-			if a.panel != "" {
-				ui.Box(c).Width(panelWidth).FillHeight().Children(func() { a.panelView(c) })
-			}
-		})
-		a.statusBar(c)
+	ui.Row(c).Grow(1).FillHeight().Children(func() {
+		ui.Box(c).Grow(1).FillHeight().Children(func() { a.paneArea(c) })
+		if a.panel != "" {
+			ui.Box(c).Width(panelWidth).FillHeight().Children(func() { a.panelView(c) })
+		}
 	})
 }
 
@@ -1153,20 +1148,36 @@ func (a *App) applySize(el ui.Element, n *herdr.Node, axis string) ui.Element {
 	return el.Grow(1).FillWidth()
 }
 
-// paneCard frames one pane: its header and its terminal.
-func (a *App) paneCard(c *ui.Context, p herdr.PaneInfo, radius, pad float32) {
+// paneCard gives one pane its title row and the terminal below it.
+func (a *App) paneCard(c *ui.Context, p herdr.PaneInfo, _, _ float32) {
 	t := a.T
-	borderColor := t.Border
-	if p.Focused {
-		borderColor = t.Accent
-	}
-	card := ui.Column(c.Key(p.Pane+"|"+p.Terminal)).Fill().Background(t.Background).Radius(radius).Border(1, borderColor).Clip()
-	card.Children(func() {
-		a.paneHeader(c, p)
-		ui.Box(c).Height(1).FillWidth().Background(t.Border)
+	ui.Column(c.Key(p.Pane + "|" + p.Terminal)).Fill().Background(t.Background).Children(func() {
+		a.paneTitle(c, p)
 		ui.Box(c).Grow(1).FillWidth().Children(func() {
 			a.terminalView(c, p)
 		})
+	})
+}
+
+// paneTitle is the pane's title row: its program, name and folder above the
+// terminal.
+func (a *App) paneTitle(c *ui.Context, p herdr.PaneInfo) {
+	t := a.T
+	name := p.Title
+	if name == "" {
+		name = "shell"
+	}
+	titleHeight := max(18, a.fontSize(17))
+	row := ui.Row(c).Height(titleHeight+16).Shrink(0).FillWidth().
+		Background(t.Background).Padding(8, 12, 8, 12).Gap(8).AlignItems(ui.Center)
+	row.Children(func() {
+		a.programIcon(c, p.Program, 16, t.Foreground)
+		ui.Text(c, name).FontSize(a.fontSize(12.5)).FontWeight(600).TextColor(t.Foreground).
+			Shrink(1).SingleLine().Tooltip(name)
+		if p.Cwd != "" {
+			ui.Text(c, herdr.ShortFolder(p.Cwd)).FontSize(a.fontSize(12.5)).TextColor(t.Muted).
+				Grow(1).MinWidth(0).SingleLine().TruncateMiddle().Tooltip(p.Cwd)
+		}
 	})
 }
 

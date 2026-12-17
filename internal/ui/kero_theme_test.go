@@ -271,11 +271,11 @@ func TestSavedThemeKeepsMainWindowClickable(t *testing.T) {
 				t.Fatal("saved theme prevents Settings from opening after restart")
 			}
 			tt.Key(0, myui.KeyEscape)
-			if err := tt.Click("Files"); err != nil {
+			if err := tt.Click("Search"); err != nil {
 				t.Fatal(err)
 			}
-			if app.panel != "files" {
-				t.Fatal("saved theme prevents the Files panel from opening")
+			if app.overlay != "picker" {
+				t.Fatal("saved theme prevents the picker from opening after restart")
 			}
 			if dir := os.Getenv("THEME_SHOT_DIR"); dir != "" {
 				saveThemeShot(t, tt, filepath.Join(dir, choice.name+"-interactive.png"))
