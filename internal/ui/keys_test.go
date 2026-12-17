@@ -53,6 +53,23 @@ func TestLinuxDefaultsUseDesktopSuperChords(t *testing.T) {
 	}
 }
 
+// TestLinuxPaneTerminalTurnsInputMethodsOff checks the workaround that keeps
+// Super chords reaching the app while a terminal holds the keyboard: with GTK
+// input methods on, Super+B would be committed as the text "b" before MyGo
+// routes the window's shortcuts.
+func TestLinuxPaneTerminalTurnsInputMethodsOff(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("Linux default shortcuts")
+	}
+	isolateShortcutSettings(t)
+	f := newPaneFocusTest(t)
+	f.tt.Frame()
+	active, noInputMethod := f.tt.TextInputActive()
+	if !active || !noInputMethod {
+		t.Fatalf("pane terminal text input active=%v noInputMethod=%v, want input methods off", active, noInputMethod)
+	}
+}
+
 func TestLinuxDefaultBindingsParse(t *testing.T) {
 	if runtime.GOOS != "linux" {
 		t.Skip("Linux default shortcuts")

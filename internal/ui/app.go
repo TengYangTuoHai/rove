@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"runtime"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -1365,6 +1366,20 @@ func (a *App) split(direction string) {
 	}()
 }
 
+// terminalInputMethod keeps the app's Super shortcuts working while a
+// terminal holds the keyboard. On Linux MyGo hands every key to the window's
+// GTK input method before its shortcuts, and GTK's input contexts commit a
+// Super chord as the letter it types: Super+B arrives as the text "b" with
+// no key event. With input methods off MyGo takes the key itself, where the
+// Super modifier is kept. macOS and Windows take keys before their input
+// methods, so they keep composition.
+func terminalInputMethod(v ui.Element) ui.Element {
+	if runtime.GOOS == "linux" {
+		return v.InputMethod(false)
+	}
+	return v
+}
+
 // terminalView draws the core terminal of a pane, attaching on first sight.
 func (a *App) terminalView(c *ui.Context, p herdr.PaneInfo) {
 	term := a.terminalFor(p)
@@ -1372,7 +1387,7 @@ func (a *App) terminalView(c *ui.Context, p herdr.PaneInfo) {
 		a.terminalFailureView(c, p)
 		return
 	}
-	view := terminal.View(c, term).Fill()
+	view := terminalInputMethod(terminal.View(c, term).Fill())
 	// Give a newly selected or attached terminal the keyboard once; later
 	// frames leave panel inputs and terminal selections alone.
 	key := p.Pane + "|" + p.Terminal

@@ -174,7 +174,7 @@ func (a *App) peekOverlay(c *ui.Context) {
 				})
 			default:
 				a.resetPeekPointerShape(st.addr, st.term)
-				view := terminal.View(c, st.term).Fill()
+				view := terminalInputMethod(terminal.View(c, st.term).Fill())
 				if !st.focused && a.find.key != "peek|"+st.addr {
 					a.mu.Lock()
 					a.peek.focused = true
