@@ -112,9 +112,12 @@ func (a *App) spaceItem(c *ui.Context, sp *herdr.Space, places []*herdr.Space, s
 		if len(sp.Tabs) == 0 || (folded && progress == 0) {
 			return
 		}
-		panel := ui.Column(c).FillWidth().Shrink(0).ClipY()
+		// Only a folding panel is clipped: an open one leaves its rows'
+		// shadows their room around the tabs.
+		panel := ui.Column(c).FillWidth().Shrink(0)
 		if progress < 1 {
 			panel.Height(progress * content)
+			panel.ClipY()
 		}
 		panel.Children(func() {
 			ui.Column(c).FillWidth().Padding(sideRowGap, 0, 0, 0).Gap(sideRowGap).Children(func() {
@@ -140,7 +143,7 @@ func (a *App) sideTabRow(c *ui.Context, sp *herdr.Space, tab *herdr.Tab, active 
 	look := a.tabAppearance(tab)
 	row := ui.Row(c.Key("tab-row:"+tab.ID)).Height(spaceTabHeight).FillWidth().
 		PaddingX(8).Gap(8).Radius(spaceTabHeight/2).AlignItems(ui.Center).
-		Border(1, t.Chrome).Transition(sideRowTransition)
+		Border(1, ui.RGBA(0, 0, 0, 0)).Transition(sideRowTransition)
 	if active {
 		shadow := ui.RGBA(0, 0, 0, 0.10)
 		if t.Dark {
