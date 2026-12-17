@@ -1337,7 +1337,7 @@ func (a *App) machineGroup(c *ui.Context, name string, places []*herdr.Space, ma
 		// back with the group rather than under the next machine. Building
 		// them first measures the tab rows a space holds, so the clip and the
 		// groups below follow a space folding its tabs as well.
-		panel := ui.Column(c).Shrink(0).ClipY()
+		panel := ui.Column(c).Shrink(0)
 		var content float32
 		switch {
 		case len(mine) > 0:
@@ -1391,6 +1391,7 @@ func (a *App) machineGroup(c *ui.Context, name string, places []*herdr.Space, ma
 		}
 		if progress < 1 {
 			panel.Height(progress * content)
+			panel.ClipY()
 		}
 		// The group takes the room the fold shows, so the groups below sit
 		// where the panel ends and follow it without a second spring.
