@@ -10,6 +10,9 @@ import (
 const (
 	sideRowHeight float32 = 26
 	sideRowGap    float32 = 2
+	// spaceTabHeight is a tab row's height under its space: taller than the
+	// other sidebar rows so the active tab's pill reads as a card.
+	spaceTabHeight float32 = 30
 )
 
 var sideRowMotion = ui.Animation{Spring: ui.SpringOptions{Duration: 220 * time.Millisecond}}
@@ -43,7 +46,9 @@ var sideAgentTransition = ui.ElementTransition{
 type sideList struct {
 	// top is where the rows start, below a machine's header, and headTop the
 	// header's own top: a space dropped there takes the list's first slot.
+	// ID names the space whose tabs this list holds; spaces lists leave it "".
 	top, headTop, nextY float32
+	ID                  string
 	rows                []sideRow
 }
 
@@ -113,10 +118,11 @@ func (l sideList) animate(c *ui.Context, d sideDrag, to int, preview bool, follo
 		// keyed animation retains its current position and velocity.
 		element := c.Resolve(row.element)
 		var shown float32
-		if follow && row.value.Kind == "machine" {
-			// A machine folding changes the layout itself: its panel's height
-			// is the animated value, so the groups below follow the layout at
-			// once instead of springing after a target still on the way.
+		if follow {
+			// A machine or space folding changes the layout itself: its
+			// panel's height is the animated value, so the rows around it
+			// follow the layout at once instead of springing after a target
+			// still on the way.
 			shown = element.Jump("sidebar-y", y)
 		} else {
 			shown = element.AnimateTo("sidebar-y", y, sideRowMotion)
@@ -135,11 +141,13 @@ type sideGroup struct {
 	height        float32
 	folding       bool
 	spaces        sideList
+	tabs          []sideList
 }
 
 type sideReorder struct {
 	groups  sideList
 	spaces  []sideList
+	tabs    []sideList
 	folding bool
 }
 
@@ -195,6 +203,18 @@ func (layout sideReorder) update(c *ui.Context, viewport ui.Element, scroll *ui.
 		// list moved under the folding panel.
 		inHead := y >= list.headTop && y < list.top
 		if over && d.Kind == "space" && ((y >= list.top && (y < bottom || last)) || inHead) {
+			to, valid = list.destination(d, y)
+		}
+		list.animate(c, d, to, valid, layout.folding)
+		if drop && valid && list.rows[to].value != d {
+			move = list.rows[to].index
+		}
+	}
+	for _, list := range layout.tabs {
+		to, valid = 0, false
+		// A tab stays in the space whose rows hold it.
+		bottom := list.top + list.nextY
+		if over && d.Kind == "tab" && d.From == list.ID && y >= list.top && y < bottom {
 			to, valid = list.destination(d, y)
 		}
 		list.animate(c, d, to, valid, false)

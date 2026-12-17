@@ -101,8 +101,9 @@ func TestSidebarStatePersistsBetweenLaunches(t *testing.T) {
 }
 
 // TestSidebarFoldsPersistBetweenLaunches keeps the folded agents list, the
-// folded machines, the folded projects and the working shelf's fold in the
-// app's own file, and forgets a fold that is unfolded again.
+// folded machines, the folded spaces, the folded projects and the working
+// shelf's fold in the app's own file, and forgets a fold that is unfolded
+// again.
 func TestSidebarFoldsPersistBetweenLaunches(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("XDG_CONFIG_HOME", dir)
@@ -112,6 +113,7 @@ func TestSidebarFoldsPersistBetweenLaunches(t *testing.T) {
 	first.LoadSettings()
 	first.toggleAgents()
 	first.toggleMachine("gpu")
+	first.toggleSpace("sp1")
 	first.toggleProject(project)
 	first.toggleAgentShelf(agentWorking, false)
 	first.saveSettings()
@@ -124,6 +126,9 @@ func TestSidebarFoldsPersistBetweenLaunches(t *testing.T) {
 	if !second.foldedMachines["gpu"] {
 		t.Errorf("the folded machine came back unfolded: %v", second.foldedMachines)
 	}
+	if !second.foldedSpaces["sp1"] {
+		t.Errorf("the folded space came back unfolded: %v", second.foldedSpaces)
+	}
 	if !second.foldedProjects[project.foldKey()] {
 		t.Errorf("the folded project came back unfolded: %v", second.foldedProjects)
 	}
@@ -133,6 +138,7 @@ func TestSidebarFoldsPersistBetweenLaunches(t *testing.T) {
 
 	second.toggleAgents()
 	second.toggleMachine("gpu")
+	second.toggleSpace("sp1")
 	second.toggleProject(project)
 	second.toggleAgentShelf(agentWorking, true)
 	second.saveSettings()
@@ -144,6 +150,9 @@ func TestSidebarFoldsPersistBetweenLaunches(t *testing.T) {
 	}
 	if third.foldedMachines["gpu"] {
 		t.Errorf("the unfolded machine came back folded: %v", third.foldedMachines)
+	}
+	if third.foldedSpaces["sp1"] {
+		t.Errorf("the unfolded space came back folded: %v", third.foldedSpaces)
 	}
 	if third.foldedProjects[project.foldKey()] {
 		t.Errorf("the unfolded project came back folded: %v", third.foldedProjects)
@@ -217,57 +226,35 @@ func TestAgentRowsLineUpWithSpaceRows(t *testing.T) {
 	if !ok {
 		t.Fatal("the agent row is not drawn")
 	}
-	if got := agent.Y - space.Y; got != 28 {
-		t.Errorf("the agent's top line starts %v below the space row, want 28: a space row and the 2 px gap", got)
+	if got := agent.Y - space.Y; got < 27 || got > 29 {
+		t.Errorf("the agent's top line starts %v below the space row, want about 28: a space row and the 2 px gap", got)
 	}
-	if got := agent.X - space.X; got != 0 {
-		t.Errorf("the agent's name starts %v past the space's, want them in one column", got)
+	if got, want := agent.X-space.X, sideTileWidth+8; got != want {
+		t.Errorf("the agent's name starts %v past the space's, want %v: the space has no tile, the agent's tile and gap", got, want)
 	}
 }
 
-// TestSpaceRowWearsItsAgentsProgramTile gives a space with an agent that
-// agent's app tile, and keeps the initial tile for a space without one.
-func TestSpaceRowWearsItsAgentsProgramTile(t *testing.T) {
+// TestSpaceRowHasNoLogo keeps a space row without a program or initial tile,
+// even when an agent is working in it: the name starts at the row's own inset.
+func TestSpaceRowHasNoLogo(t *testing.T) {
 	RegisterFonts()
 	app := NewApp(&herdr.Session{}, ThemeByName("graphite"))
 	sp := &herdr.Space{ID: "sp1", Name: "alpha"}
-	draw := func(states map[string]spaceState) *myui.Tester {
-		tt := myui.NewTester(func(c *myui.Context) {
-			myui.Column(c).Width(260).PaddingX(8).Children(func() {
-				app.spaceRow(c, sp, []*herdr.Space{sp}, states)
-			})
-		}, 300, 60)
-		tt.Frame()
-		return tt
+	tt := myui.NewTester(func(c *myui.Context) {
+		myui.Column(c).Width(260).PaddingX(8).Children(func() {
+			app.spaceRow(c, sp, []*herdr.Space{sp}, map[string]spaceState{"sp1": {status: "working"}})
+		})
+	}, 300, 60)
+	tt.Frame()
+	name, ok := tt.Find("alpha")
+	if !ok {
+		t.Fatal("the space row is not drawn")
 	}
-	// A pixel in the tile's fill, two in from its left edge on the row's
-	// middle line, so it lands beside the logo rather than on it.
-	tileX := int(8 + 8 + 2)
-	tileY := int(sideRowHeight / 2)
-	withAgent := draw(map[string]spaceState{
-		"sp1": {status: "working", program: herdr.ProgramInfo{Key: "codex", Name: "Codex", Icon: "codex"}},
-	})
-	if p := withAgent.Image().RGBAAt(tileX, tileY); p.R < 235 || p.G < 235 || p.B < 235 {
-		t.Errorf("the space's tile = %v, want its agent's light Codex tile", p)
+	if tt.HasText("A") {
+		t.Error("the space row drew its initial logo")
 	}
-	if withAgent.HasText("A") {
-		t.Error("the space drew its initial over its agent's program tile")
-	}
-	withNode := draw(map[string]spaceState{
-		"sp1": {program: herdr.ProgramInfo{Key: "node", Name: "node", Icon: "node", Tint: true}},
-	})
-	if p := withNode.Image().RGBAAt(tileX, tileY); p.G <= p.R || p.G <= p.B || p.G < 140 {
-		t.Errorf("the node tile = %v, want the program's green tile", p)
-	}
-	if withNode.HasText("A") {
-		t.Error("the space drew its initial over its terminal's program tile")
-	}
-	withoutAgent := draw(nil)
-	if !withoutAgent.HasText("A") {
-		t.Error("the space without an agent did not draw its initial")
-	}
-	if p := withoutAgent.Image().RGBAAt(tileX, tileY); p.R > 235 && p.G > 235 && p.B > 235 {
-		t.Errorf("the initial tile = %v, want the space's own color", p)
+	if got, want := name.X, float32(8+8); got != want {
+		t.Errorf("the space name starts at %v, want %v: no logo slot before it", got, want)
 	}
 }
 

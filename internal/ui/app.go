@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -147,6 +146,7 @@ type App struct {
 
 	mach           machineAddState
 	foldedMachines map[string]bool // the machines folded to their header, as the settings keep them
+	foldedSpaces   map[string]bool // the spaces folded to their header, as the settings keep them
 	foldedProjects map[string]bool // the project groups folded to their header, as the settings keep them
 
 	fsMu   sync.Mutex
@@ -778,7 +778,7 @@ func (a *App) footerRow(c *ui.Context, icon, label string, dim bool, action func
 	}
 }
 
-// work is the tabs bar, the panes and the status bar.
+// work is the top bar, the panes and the status bar.
 func (a *App) work(c *ui.Context) {
 	t := a.T
 	ui.Column(c).Grow(1).FillHeight().Children(func() {
@@ -793,11 +793,13 @@ func (a *App) work(c *ui.Context) {
 	})
 }
 
-// tabsBar is the row of tabs, the new tab button and the panel buttons.
+// tabsBar is the row of the new tab button and the panel buttons. Tabs live in
+// the sidebar, under their space.
 func (a *App) tabsBar(c *ui.Context) {
 	t := a.T
-	// With the sidebar hidden the tabs start at the window's edge, so on
-	// macOS they leave the traffic lights their room, as the brand does.
+	// With the sidebar hidden the bar starts at the window's edge, so on
+	// macOS its controls leave the traffic lights their room, as the brand
+	// does.
 	left := float32(10)
 	if isMac() {
 		if room := 76 - a.sidebarShown; room > left {
@@ -807,7 +809,7 @@ func (a *App) tabsBar(c *ui.Context) {
 	bar := c.TitleBar()
 	start := a.sidebarShown
 	if start > 0 {
-		start++ // the border between the sidebar and the tabs
+		start++ // the border between the sidebar and the workspace
 	}
 	// Native controls overlay either edge on Linux and the right on Windows.
 	// Only reserve the part of the left controls that reaches this row.
@@ -821,11 +823,7 @@ func (a *App) tabsBar(c *ui.Context) {
 			if !a.SidebarOpen {
 				a.iconButton(c, "sidebar", 26, a.tr("Show sidebar"), a.toggleSidebar)
 			}
-			if !a.spaceEmpty() {
-				a.tabList(c)
-			} else {
-				ui.Spacer(c)
-			}
+			ui.Spacer(c)
 			a.newMenuButton(c)
 			a.panelButton(c, "files", a.tr("Files"))
 			a.panelButton(c, "changes", a.tr("Changes"))
@@ -857,118 +855,7 @@ func (a *App) newMenuButton(c *ui.Context) {
 	}
 }
 
-// tabList draws the tabs of the shown space, scrolled sideways.
-func (a *App) tabList(c *ui.Context) {
-	sp, active := a.S.Active()
-	if sp == nil {
-		return
-	}
-	tabs := tabSlots{}
-	list := ui.ScrollHorizontal(c).Grow(1).FillHeight().Gap(tabGap).AlignItems(ui.Center)
-	scroll := ui.Local(list, "tab-scroll", func() ui.ScrollState { return ui.ScrollState{} })
-	list.TrackScroll(scroll)
-	// The pills and the list are measured in one frame, so a release, which
-	// reports itself in the list's coordinates, compares with them.
-	tabs.origin = list.Bounds().X
-	list.Children(func() {
-		for i, tab := range sp.Tabs {
-			pill := a.tab(c, tab, active != nil && tab.ID == active.ID)
-			var handle ui.Handle
-			pill.Bind(&handle)
-			// A pill drags its tab to another place; the place it leaves
-			// stays measured while it is hidden, and the other pills spring
-			// aside to show where it will land.
-			pill.Drag(tabDrag{ID: tab.ID, Index: i + 1})
-			if pill.Dragging() {
-				pill.Opacity(0)
-			}
-			// LayoutBounds, not Bounds: the spring's transform must not
-			// feed back into the slots it is computed from.
-			tabs.add(handle, tab.ID, pill.LayoutBounds())
-		}
-	})
-	tabs.update(c, list, scroll, func(id string, index int) { a.S.MoveTab(id, index) })
-}
-
-// tab is one tab pill.
-func (a *App) tab(c *ui.Context, tab *herdr.Tab, active bool) ui.Element {
-	t := a.T
-	panes := a.S.Panes(tab.ID)
-	status := ""
-	zoomed := false
-	lead := herdr.PaneInfo{Program: herdr.Program(nil)}
-	for _, p := range panes {
-		if p.Status != "" {
-			status = herdr.Worse(status, p.Status)
-		}
-		if p.Zoomed {
-			zoomed = true
-		}
-		// The tab wears the program of its lead pane: the focused one, else the
-		// first (the app's mods/tabs.js lead()).
-		if lead.Terminal == "" || p.Focused {
-			lead = p
-		}
-	}
-	// What the pill says: the name the tab was given, else the title its
-	// lead pane's terminal reports, as the pane header shows it — never the
-	// tab's number.
-	name := tab.Name
-	if name == "" {
-		name = lead.Title
-	}
-	if name == "" || (strings.HasPrefix(name, "tb") && len(name) > 12) {
-		name = a.tr("Terminal")
-	}
-	row := ui.Row(c.Key(tab.ID)).Height(29).PaddingX(10).Gap(7).Radius(7).AlignItems(ui.Center).Border(1, t.Chrome).Shrink(1).
-		Transition(tabTransition)
-	row.Background(t.Chrome)
-	color := t.Muted
-	if active {
-		row.Background(t.Raised).Border(1, t.Border)
-		color = t.Foreground
-	} else if row.Hovered() {
-		row.Background(t.Hover)
-	}
-	row.Cursor(ui.CursorPointer)
-	row.Children(func() {
-		a.programTile(c, lead.Program, sideTileWidth, sideTileHeight)
-		label := name
-		if zoomed {
-			label += " Z"
-		}
-		ui.Text(c, label).FontSize(a.fontSize(12.8)).TextColor(color).MaxWidth(170).SingleLine()
-		switch status {
-		case "working":
-			a.spinner(c, 12, t.Working)
-		case "blocked", "done":
-			ui.Box(c).Size(6, 6).Radius(3).Background(t.Status(status))
-		}
-		if active {
-			a.iconButton(c, "close", 23, a.tr("Close tab"), func() { a.requestClose("tab.close", tab.ID) })
-		}
-	})
-	if row.Clicked() {
-		a.S.SelectTab(tab.ID)
-	}
-	if row.DoubleClicked() {
-		a.Prompt(a.tr("Rename tab"), a.tr("Leave empty for its title"), tab.Name, "tab.rename", tab.ID)
-	}
-	if row.RightClicked() {
-		x, y, _ := row.PointerPosition()
-		b := row.Bounds()
-		id, spaceID := tab.ID, a.S.ActiveSpaceID()
-		a.openMenuAt(b.X+x, b.Y+y, []MenuItem{
-			{Label: a.tr("Rename"), Icon: "square-pen", Do: func() { a.Prompt(a.tr("Rename tab"), a.tr("Leave empty for its title"), tab.Name, "tab.rename", id) }},
-			{Label: a.tr("New tab"), Icon: "plus", Do: func() { a.newTab() }},
-			{Label: a.tr("Close"), Icon: "close", Do: func() { a.requestClose("tab.close", id) }},
-		})
-		_ = spaceID
-	}
-	return row
-}
-
-// panelButton is Files or Changes in the tabs bar.
+// panelButton is Files or Changes in the top bar.
 func (a *App) panelButton(c *ui.Context, id, label string) {
 	t := a.T
 	on := a.panel == id

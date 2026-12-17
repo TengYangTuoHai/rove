@@ -132,6 +132,8 @@
   "noAgentStatusYetOlderAgentsOrTmux": "暂无代理状态。旧版代理或 tmux 可能不报告状态。",
   "newSpace": "新建空间",
   "newSpaceThere": "在此机器新建空间",
+  "expandSpace": "展开空间",
+  "collapseSpace": "折叠空间",
   "noSpacesYet": "尚无空间",
   "pressNForANewSpaceOrUse": "按 ⌘N 新建空间，或使用侧栏。",
   "dAgents": "{arg1} 个代理",

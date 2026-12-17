@@ -167,6 +167,8 @@
   "noAgentStatusYetOlderAgentsOrTmux": "No agent status yet. Older agents or tmux may not report.",
   "newSpace": "New space",
   "newSpaceThere": "New space there",
+  "expandSpace": "Expand space",
+  "collapseSpace": "Collapse space",
   "noSpacesYet": "No spaces yet",
   "pressNForANewSpaceOrUse": "Press ⌘N for a new space, or use the sidebar.",
   "dAgents": "{arg1, plural, one {# agent} other {# agents}}",

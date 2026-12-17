@@ -51,16 +51,20 @@ func TestTabCloseButton(t *testing.T) {
 			}
 			clickClose := func() {
 				t.Helper()
-				if r, ok := tt.Find("Close tab"); ok {
-					tt.ClickAt(r.X+r.W/2, r.Y+r.H/2)
-					return
+				if r, ok := tt.Find("Close tab"); !ok {
+					// The cross appears when the active tab is hovered.
+					r, ok = tt.Find("Full")
+					if !ok {
+						t.Fatal("active tab is not rendered")
+					}
+					tt.Move(r.X+r.W/2, r.Y+r.H/2)
+					tt.Frame()
 				}
-				// Reproduce the original decorative cross before it has a label.
-				r, ok := tt.Find("Full")
+				r, ok := tt.Find("Close tab")
 				if !ok {
-					t.Fatal("active tab is not rendered")
+					t.Fatal("hovering the active tab did not show its close button")
 				}
-				tt.ClickAt(r.X+r.W+13, r.Y+r.H/2)
+				tt.ClickAt(r.X+r.W/2, r.Y+r.H/2)
 			}
 			save("before")
 			// The label still selects the tab instead of closing it.

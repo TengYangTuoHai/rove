@@ -10,9 +10,6 @@ import (
 	"rove/internal/herdr"
 )
 
-// spaceColors are the avatar colors Herdr gives spaces, by ansi name.
-var spaceColors = []string{"ansi6", "ansi3", "ansi4", "ansi5", "ansi2", "ansi1"}
-
 // spaces draws the Spaces list of the sidebar.
 func (a *App) spaces(c *ui.Context) {
 	t := a.T
@@ -36,6 +33,8 @@ func (a *App) spaces(c *ui.Context) {
 				a.S.MoveSpace(d.ID, to)
 			case "machine":
 				a.S.MoveMachine(d.ID, to)
+			case "tab":
+				a.S.MoveTab(d.ID, to)
 			}
 		}
 	})
@@ -54,9 +53,10 @@ func (a *App) spaceItems(c *ui.Context, places []*herdr.Space, machines []*herdr
 		if len(machines) == 0 {
 			list := sideList{}
 			for _, sp := range places {
-				var rowHandle ui.Handle
-				a.spaceRow(c, sp, places, states).Bind(&rowHandle)
-				list.add(rowHandle, rowHandle, sideDrag{Kind: "space", ID: sp.ID, From: herdr.SpaceMachine(sp)}, sp.Index, sideRowHeight)
+				relY := list.nextY
+				element, source, height, folding := a.spaceItem(c, sp, places, states, relY, &layout.tabs)
+				layout.folding = layout.folding || folding
+				list.add(element, source, sideDrag{Kind: "space", ID: sp.ID, From: herdr.SpaceMachine(sp)}, sp.Index, height)
 			}
 			layout.spaces = append(layout.spaces, list)
 			return
@@ -69,6 +69,10 @@ func (a *App) spaceItems(c *ui.Context, places []*herdr.Space, machines []*herdr
 			group := a.machineGroup(c, name, places, machines, states)
 			group.spaces.headTop = layout.groups.nextY
 			group.spaces.top = layout.groups.nextY + sideRowHeight
+			for j := range group.tabs {
+				group.tabs[j].top += group.spaces.top
+			}
+			layout.tabs = append(layout.tabs, group.tabs...)
 			layout.folding = layout.folding || group.folding
 			layout.groups.add(group.element, group.head, sideDrag{Kind: "machine", ID: name}, i, group.height)
 			if len(group.spaces.rows) > 0 {
@@ -79,27 +83,181 @@ func (a *App) spaceItems(c *ui.Context, places []*herdr.Space, machines []*herdr
 	return layout
 }
 
-// spaceState is what a space row wears: its most urgent agent's status, and
-// the program whose tile it shows.
-type spaceState struct {
-	status  string
-	program herdr.ProgramInfo
+// spaceTabsContentHeight is the room a space's tabs take under its row:
+// a small gap above them and one between each pair of tab rows.
+func spaceTabsContentHeight(n int) float32 {
+	if n == 0 {
+		return 0
+	}
+	return sideRowGap + float32(n)*spaceTabHeight + float32(n-1)*sideRowGap
 }
 
-// spaceStates names each space's most urgent status and the program its row
-// shows: the status agent's program, else the program in its terminal.
+// spaceItem draws a space and, while it is open, its tabs beneath it. relY is
+// the space row's top in the scroll content; the tab drag list appended to
+// tabs sits under that row.
+func (a *App) spaceItem(c *ui.Context, sp *herdr.Space, places []*herdr.Space, states map[string]spaceState, relY float32, tabs *[]sideList) (element, source ui.Handle, height float32, folding bool) {
+	folded := a.spaceFolded(sp.ID)
+	open := float32(1)
+	if folded {
+		open = 0
+	}
+	item := ui.Column(c.Key("space-item:" + sp.ID)).FillWidth().Transition(sideRowTransition)
+	item.Bind(&element)
+	progress := item.AnimateTo("fold", open, sideRowMotion)
+	content := spaceTabsContentHeight(len(sp.Tabs))
+	height = sideRowHeight + progress*content
+	folding = (folded && progress > 0) || (!folded && progress < 1)
+	item.Children(func() {
+		a.spaceRow(c, sp, places, states).Bind(&source)
+		if len(sp.Tabs) == 0 || (folded && progress == 0) {
+			return
+		}
+		panel := ui.Column(c).FillWidth().Shrink(0).ClipY()
+		if progress < 1 {
+			panel.Height(progress * content)
+		}
+		panel.Children(func() {
+			ui.Column(c).FillWidth().Padding(sideRowGap, 0, 0, 0).Gap(sideRowGap).Children(func() {
+				list := sideList{ID: sp.ID, top: relY + sideRowHeight + sideRowGap}
+				for i, tab := range sp.Tabs {
+					var handle ui.Handle
+					row := a.sideTabRow(c, sp, tab, sp.Active && tab.Active).Bind(&handle)
+					drag := sideDrag{Kind: "tab", ID: tab.ID, From: sp.ID}
+					row.Drag(drag)
+					list.add(handle, handle, drag, i+1, spaceTabHeight)
+				}
+				*tabs = append(*tabs, list)
+			})
+		})
+	})
+	return element, source, height, folding
+}
+
+// sideTabRow is one of a space's tabs in the sidebar: its program, name,
+// status and, while it is the shown tab, its close button.
+func (a *App) sideTabRow(c *ui.Context, sp *herdr.Space, tab *herdr.Tab, active bool) ui.Element {
+	t := a.T
+	look := a.tabAppearance(tab)
+	row := ui.Row(c.Key("tab-row:"+tab.ID)).Height(spaceTabHeight).FillWidth().
+		PaddingX(8).Gap(8).Radius(spaceTabHeight/2).AlignItems(ui.Center).
+		Border(1, t.Chrome).Transition(sideRowTransition)
+	if active {
+		shadow := ui.RGBA(0, 0, 0, 0.10)
+		if t.Dark {
+			shadow = ui.RGBA(0, 0, 0, 0.35)
+		}
+		row.Background(t.Raised).Border(1, t.Border).Shadow(0, 2, 8, 0, shadow)
+	} else if row.Hovered() {
+		row.Background(t.Hover)
+	}
+	row.Cursor(ui.CursorPointer)
+	row.Children(func() {
+		a.programTile(c, look.lead.Program, sideTileWidth, sideTileHeight)
+		label := look.name
+		if look.zoomed {
+			label += " Z"
+		}
+		color := t.Muted
+		if active {
+			color = t.Foreground
+		}
+		ui.Text(c, label).FontSize(a.fontSize(13)).TextColor(color).Grow(1).MinWidth(0).SingleLine()
+		switch look.status {
+		case "working":
+			a.spinner(c, 12, t.Working)
+		case "blocked", "done":
+			ui.Box(c).Size(6, 6).Shrink(0).Radius(3).Background(t.Status(look.status))
+		}
+		if active && row.Hovered() {
+			a.iconButton(c, "close", 22, a.tr("Close tab"), func() { a.requestClose("tab.close", tab.ID) })
+		}
+	})
+	if row.Clicked() {
+		a.S.SelectTab(tab.ID)
+	}
+	if row.DoubleClicked() {
+		a.Prompt(a.tr("Rename tab"), a.tr("Leave empty for its title"), tab.Name, "tab.rename", tab.ID)
+	}
+	if row.RightClicked() {
+		x, y, _ := row.PointerPosition()
+		b := row.Bounds()
+		id, spaceID := tab.ID, sp.ID
+		a.openMenuAt(b.X+x, b.Y+y, []MenuItem{
+			{Label: a.tr("Rename"), Icon: "square-pen", Do: func() {
+				a.Prompt(a.tr("Rename tab"), a.tr("Leave empty for its title"), tab.Name, "tab.rename", id)
+			}},
+			{Label: a.tr("New tab"), Icon: "plus", Do: func() { a.S.SelectSpace(0, spaceID); a.newTab() }},
+			{Label: a.tr("Close"), Icon: "close", Do: func() { a.requestClose("tab.close", id) }},
+		})
+	}
+	return row
+}
+
+// tabAppearance is what a tab wears in the sidebar: its name, status, zoomed
+// mark and the program of its lead pane.
+type tabAppearance struct {
+	name   string
+	status string
+	zoomed bool
+	lead   herdr.PaneInfo
+}
+
+// tabAppearance reads what a tab shows: its status from every pane, and its
+// name and program from the panel that leads it, the focused one else first.
+func (a *App) tabAppearance(tab *herdr.Tab) tabAppearance {
+	panes := a.S.Panes(tab.ID)
+	status := ""
+	zoomed := false
+	lead := herdr.PaneInfo{Program: herdr.Program(nil)}
+	for _, p := range panes {
+		if p.Status != "" {
+			status = herdr.Worse(status, p.Status)
+		}
+		if p.Zoomed {
+			zoomed = true
+		}
+		if lead.Terminal == "" || p.Focused {
+			lead = p
+		}
+	}
+	name := tab.Name
+	if name == "" {
+		name = lead.Title
+	}
+	if name == "" || (strings.HasPrefix(name, "tb") && len(name) > 12) {
+		name = a.tr("Terminal")
+	}
+	return tabAppearance{name: name, status: status, zoomed: zoomed, lead: lead}
+}
+
+// spaceFolded reports whether a space is folded to its row.
+func (a *App) spaceFolded(id string) bool { return a.foldedSpaces[id] }
+
+// toggleSpace folds a space's tabs under its row, or unfolds them, and keeps
+// the fold for the next launch.
+func (a *App) toggleSpace(id string) {
+	if a.foldedSpaces == nil {
+		a.foldedSpaces = map[string]bool{}
+	}
+	if a.foldedSpaces[id] {
+		delete(a.foldedSpaces, id)
+	} else {
+		a.foldedSpaces[id] = true
+	}
+	a.settings.FoldedSpaces = a.foldedSpaces
+}
+
+// spaceState is what a space row wears: its most urgent agent's status.
+type spaceState struct {
+	status string
+}
+
+// spaceStates names each space's most urgent status.
 func (a *App) spaceStates() map[string]spaceState {
 	out := map[string]spaceState{}
 	for _, ag := range a.S.Agents() {
 		if _, ok := out[ag.Space]; !ok {
-			out[ag.Space] = spaceState{status: ag.Status, program: ag.Program}
-		}
-	}
-	for id, program := range a.S.SpacePrograms() {
-		state := out[id]
-		if state.program.Icon == "" {
-			state.program = program
-			out[id] = state
+			out[ag.Space] = spaceState{status: ag.Status}
 		}
 	}
 	return out
@@ -119,25 +277,27 @@ func (a *App) spaceRow(c *ui.Context, sp *herdr.Space, places []*herdr.Space, st
 	t := a.T
 	spaceName := a.S.SpaceName(sp)
 	state := states[sp.ID]
-	row := ui.Row(c.Key(sideDrag{Kind: "space", ID: sp.ID})).Height(sideRowHeight).FillWidth().PaddingX(8).Radius(8).AlignItems(ui.Center).
-		Transition(sideRowTransition)
-	if sp.Active {
-		row.Background(t.Selected)
-	} else if row.Hovered() {
+	row := ui.Row(c.Key(sideDrag{Kind: "space", ID: sp.ID})).Height(sideRowHeight).FillWidth().PaddingX(8).Radius(8).AlignItems(ui.Center)
+	if row.Hovered() {
 		row.Background(t.Hover)
 	}
 	row.Cursor(ui.CursorPointer)
+	folded := a.spaceFolded(sp.ID)
+	if len(sp.Tabs) > 0 {
+		tip := a.tr("Collapse space")
+		if folded {
+			tip = a.tr("Expand space")
+		}
+		row.Tooltip(tip)
+	}
 	row.Children(func() {
 		ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
 			name := spaceName
-			if state.program.Icon != "" {
-				a.programTile(c, state.program, sideTileWidth, sideTileHeight)
-			} else {
-				a.spaceTile(c, name, a.spaceMarkFor(sp, places), sideTileWidth, sideTileHeight)
-			}
 			// SingleLine keeps a long name on its row's height: it ends in
-			// an ellipsis rather than wrapping the row into two.
-			ui.Text(c, name).FontSize(a.fontSize(12.5)).TextColor(t.Foreground).MaxWidth(110).
+			// an ellipsis rather than wrapping the row into two. Space
+			// headers are muted and lighter than a pane title, and heavier
+			// than the tabs they hold, so the three never read alike.
+			ui.Text(c, name).FontSize(a.fontSize(13)).FontWeight(500).TextColor(t.Dim).MaxWidth(170).
 				SingleLine().Shrink(1).MinWidth(0)
 			if state.status != "" {
 				ui.Box(c).Size(6, 6).Radius(3).Background(t.Status(state.status))
@@ -146,10 +306,20 @@ func (a *App) spaceRow(c *ui.Context, sp *herdr.Space, places []*herdr.Space, st
 			if tail := a.gitTail(sp, name); tail != "" {
 				a.gitChip(c, tail)
 			}
+			if len(sp.Tabs) > 0 && row.Hovered() {
+				icon := "chevron-down"
+				if folded {
+					icon = "chevron-right"
+				}
+				a.icon(c, icon, 11, t.Dim)
+			}
 		})
 	})
-	if row.Clicked() {
-		a.S.SelectSpace(0, sp.ID)
+	if row.Clicked() && len(sp.Tabs) > 0 {
+		// A space row only folds or opens its tabs: switching the shown
+		// terminal is the tabs' click, not this header's.
+		a.toggleSpace(sp.ID)
+		a.Repaint()
 	}
 	// Dragging a row reorders the spaces of its own machine; a space never
 	// leaves the machine it runs on.
@@ -168,23 +338,6 @@ func (a *App) spaceRow(c *ui.Context, sp *herdr.Space, places []*herdr.Space, st
 		})
 	}
 	return row
-}
-
-// spaceTile is a space's fallback avatar: its initial on the colored tile
-// the spaces list uses when no agent program identifies the space.
-func (a *App) spaceTile(c *ui.Context, name string, mark ui.Color, width, height float32) {
-	t := a.T
-	tile := ui.Box(c).Size(width, height).Radius(height * 0.29).Background(mark).Center()
-	if t != nil {
-		tile.Border(1, t.Border)
-	}
-	tile.Children(func() {
-		letter := "?"
-		if r := []rune(name); len(r) > 0 {
-			letter = strings.ToUpper(string(r[0]))
-		}
-		ui.Text(c, letter).FontSize(a.fontSize(height * 0.6)).FontWeight(700).TextColor(ui.RGB(255, 255, 255))
-	})
 }
 
 // gitChip is a space's unusual git as one compact chip.
@@ -1073,60 +1226,6 @@ func itoa(n int) string {
 	return string(b[i:])
 }
 
-// spaceMarkFor is a space's avatar color: the one fewest spaces use, as
-// Herdr's mods agree on (a space called "~" keeps the first).
-func (a *App) spaceMarkFor(sp *herdr.Space, places []*herdr.Space) ui.Color {
-	assigned := map[string]string{}
-	for _, other := range places {
-		// A space called ~ is not given a color, as in Herdr's spaces mod.
-		if other.Name == "~" {
-			if other.ID == sp.ID {
-				return ui.Hex(markColor(spaceColors[0]))
-			}
-			continue
-		}
-		uses := func(c string) int {
-			n := 0
-			for _, v := range assigned {
-				if v == c {
-					n++
-				}
-			}
-			return n
-		}
-		best := spaceColors[0]
-		for _, c := range spaceColors {
-			if uses(c) < uses(best) {
-				best = c
-			}
-		}
-		if other.ID == sp.ID {
-			return ui.Hex(markColor(best))
-		}
-		assigned[other.ID] = best
-	}
-	return ui.Hex(markColor(spaceColors[0]))
-}
-
-// markColor is the strong color a space avatar shows for an ansi name.
-func markColor(name string) string {
-	switch name {
-	case "ansi6":
-		return "#22a99a"
-	case "ansi3":
-		return "#e3814f"
-	case "ansi4":
-		return "#5b8def"
-	case "ansi5":
-		return "#8b7cf6"
-	case "ansi2":
-		return "#3fae6a"
-	case "ansi1":
-		return "#d9649a"
-	}
-	return "#22a99a"
-}
-
 // machineGroup draws one machine's spaces under its header, once a second
 // machine is known.
 func (a *App) machineGroup(c *ui.Context, name string, places []*herdr.Space, machines []*herdr.Machine, states map[string]spaceState) sideGroup {
@@ -1228,40 +1327,37 @@ func (a *App) machineGroup(c *ui.Context, name string, places []*herdr.Space, ma
 		if folded && progress == 0 {
 			return
 		}
-		// What the panel holds, and the room it takes on its way open.
-		var rows float32
-		switch {
-		case len(mine) > 0:
-			rows = float32(len(mine))*sideRowHeight + float32(len(mine)-1)*sideRowGap
-		case ready:
-			rows = sideRowHeight
-		case connected:
-			rows = 28
-		}
-		if rows == 0 {
+		if len(mine) == 0 && !ready && !connected {
 			return
 		}
-		content := rows + sideRowGap
-		// The group takes the room the fold shows, so the groups below sit
-		// where the panel ends and follow it without a second spring.
-		group.height = sideRowHeight + progress*content
-		group.folding = (folded && progress > 0) || (!folded && progress < 1)
 		// The rows sit in a box clipped to the fold, so they leave and come
-		// back with the group rather than under the next machine.
+		// back with the group rather than under the next machine. Building
+		// them first measures the tab rows a space holds, so the clip and the
+		// groups below follow a space folding its tabs as well.
 		panel := ui.Column(c).Shrink(0).ClipY()
-		if progress < 1 {
-			panel.Height(progress * content)
-		}
-		panel.Children(func() {
-			ui.Column(c).Shrink(0).Padding(sideRowGap, 0, 0, 0).Gap(sideRowGap).Children(func() {
-				switch {
-				case len(mine) > 0:
+		var content float32
+		switch {
+		case len(mine) > 0:
+			var inner float32
+			rows := 0
+			panel.Children(func() {
+				ui.Column(c).Shrink(0).Padding(sideRowGap, 0, 0, 0).Gap(sideRowGap).Children(func() {
 					for _, sp := range mine {
-						var rowHandle ui.Handle
-						a.spaceRow(c, sp, places, states).Bind(&rowHandle)
-						group.spaces.add(rowHandle, rowHandle, sideDrag{Kind: "space", ID: sp.ID, From: name}, sp.Index, sideRowHeight)
+						relY := group.spaces.nextY
+						item, source, height, folding := a.spaceItem(c, sp, places, states, relY, &group.tabs)
+						group.folding = group.folding || folding
+						group.spaces.add(item, source, sideDrag{Kind: "space", ID: sp.ID, From: name}, sp.Index, height)
+						inner += height
+						rows++
 					}
-				case ready:
+				})
+			})
+			if rows > 0 {
+				content = sideRowGap + inner + float32(rows-1)*sideRowGap
+			}
+		case ready:
+			panel.Children(func() {
+				ui.Column(c).Shrink(0).Padding(sideRowGap, 0, 0, 0).Gap(sideRowGap).Children(func() {
 					row := ui.Row(c).Height(sideRowHeight).PaddingX(8).Gap(7).AlignItems(ui.Center).Radius(8)
 					if row.Hovered() {
 						row.Background(t.Hover)
@@ -1274,13 +1370,29 @@ func (a *App) machineGroup(c *ui.Context, name string, places []*herdr.Space, ma
 					if row.Clicked() {
 						a.newSpaceOn(name)
 					}
-				case connected:
+				})
+			})
+			content = sideRowHeight + sideRowGap
+		case connected:
+			panel.Children(func() {
+				ui.Column(c).Shrink(0).Padding(sideRowGap, 0, 0, 0).Gap(sideRowGap).Children(func() {
 					ui.Row(c).Height(28).PaddingX(8).AlignItems(ui.Center).Children(func() {
 						ui.Text(c, a.tr("Loading…")).FontSize(a.fontSize(12)).TextColor(t.Dim)
 					})
-				}
+				})
 			})
-		})
+			content = 28 + sideRowGap
+		}
+		if content == 0 {
+			return
+		}
+		if progress < 1 {
+			panel.Height(progress * content)
+		}
+		// The group takes the room the fold shows, so the groups below sit
+		// where the panel ends and follow it without a second spring.
+		group.height = sideRowHeight + progress*content
+		group.folding = group.folding || (folded && progress > 0) || (!folded && progress < 1)
 	})
 	return group
 }

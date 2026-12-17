@@ -132,6 +132,8 @@
   "noAgentStatusYetOlderAgentsOrTmux": "エージェントの状態はまだありません。古いエージェントや tmux は状態を報告しない場合があります。",
   "newSpace": "新規スペース",
   "newSpaceThere": "このマシンに新規スペース",
+  "expandSpace": "スペースを展開",
+  "collapseSpace": "スペースを折りたたむ",
   "noSpacesYet": "スペースはまだありません",
   "pressNForANewSpaceOrUse": "⌘N またはサイドバーからスペースを作成できます。",
   "dAgents": "{arg1} エージェント",

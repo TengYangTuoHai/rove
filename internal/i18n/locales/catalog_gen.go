@@ -1413,6 +1413,26 @@ func (msgs Messages) NewSpaceThere() string {
 	return Catalog.Format(msgs.locale, "newSpaceThere", nil)
 }
 
+// ExpandSpace says "Expand space"
+// in the language the app shows.
+func ExpandSpace() string { return In(i18n.Locale()).ExpandSpace() }
+
+// ExpandSpace says "Expand space"
+// in the language of msgs.
+func (msgs Messages) ExpandSpace() string {
+	return Catalog.Format(msgs.locale, "expandSpace", nil)
+}
+
+// CollapseSpace says "Collapse space"
+// in the language the app shows.
+func CollapseSpace() string { return In(i18n.Locale()).CollapseSpace() }
+
+// CollapseSpace says "Collapse space"
+// in the language of msgs.
+func (msgs Messages) CollapseSpace() string {
+	return Catalog.Format(msgs.locale, "collapseSpace", nil)
+}
+
 // NoSpacesYet says "No spaces yet"
 // in the language the app shows.
 func NoSpacesYet() string { return In(i18n.Locale()).NoSpacesYet() }

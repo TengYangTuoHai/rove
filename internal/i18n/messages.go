@@ -136,6 +136,8 @@ var messageIDs = map[string]string{
 	"No agent status yet. Older agents or tmux may not report.": "noAgentStatusYetOlderAgentsOrTmux",
 	"New space":       "newSpace",
 	"New space there": "newSpaceThere",
+	"Expand space":    "expandSpace",
+	"Collapse space":  "collapseSpace",
 	"No spaces yet":   "noSpacesYet",
 	"Press ⌘N for a new space, or use the sidebar.": "pressNForANewSpaceOrUse",
 	"%d agents":                         "dAgents",

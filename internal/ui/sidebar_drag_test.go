@@ -2,6 +2,7 @@ package ui
 
 import (
 	"fmt"
+	"image"
 	"image/png"
 	"math"
 	"os"
@@ -49,16 +50,28 @@ func newSidebarDragTest(t *testing.T, places []*herdr.Space, machines []*herdr.M
 					value sideDrag
 					to    int
 				}{d, to})
-				if d.Kind == "space" {
+				switch d.Kind {
+				case "space":
 					from := slices.IndexFunc(f.places, func(sp *herdr.Space) bool { return sp.ID == d.ID })
 					sp := f.places[from]
 					f.places = slices.Delete(f.places, from, from+1)
 					f.places = slices.Insert(f.places, to-1, sp)
-				} else {
+				case "machine":
 					from := slices.IndexFunc(f.machines, func(m *herdr.Machine) bool { return m.Name == d.ID })
 					m := f.machines[from]
 					f.machines = slices.Delete(f.machines, from, from+1)
 					f.machines = slices.Insert(f.machines, to-1, m)
+				case "tab":
+					for _, sp := range f.places {
+						from := slices.IndexFunc(sp.Tabs, func(tab *herdr.Tab) bool { return tab.ID == d.ID })
+						if from < 0 {
+							continue
+						}
+						tab := sp.Tabs[from]
+						sp.Tabs = slices.Delete(sp.Tabs, from, from+1)
+						sp.Tabs = slices.Insert(sp.Tabs, to-1, tab)
+						break
+					}
 				}
 				c.Invalidate()
 			}
@@ -89,6 +102,21 @@ func (f *sidebarDragTest) press(t *testing.T, text string) {
 	t.Helper()
 	r := f.rect(t, text)
 	f.tt.Press(r.X+4, r.Y+r.H/2)
+}
+
+// inkIn counts the pixels of a row's text that differ from the plain
+// background, so a row hidden by opacity reads as empty.
+func inkIn(img image.Image, r myui.Rect) int {
+	bg := img.At(0, 0)
+	n := 0
+	for y := int(r.Y); y < int(r.Y+r.H); y++ {
+		for x := int(r.X); x < int(r.X+r.W); x++ {
+			if img.At(x, y) != bg {
+				n++
+			}
+		}
+	}
+	return n
 }
 
 func nearY(t *testing.T, got, want float32) {
@@ -173,7 +201,11 @@ func TestSidebarDragReversesAndCancels(t *testing.T) {
 		t.Run(cancel, func(t *testing.T) {
 			f := newSidebarDragTest(t, dragSpaces("alpha", "bravo", "charlie"), nil, 260)
 			before := f.rect(t, "bravo").Y
-			avatar := f.tt.Image().At(20, 106)
+			charlieRow := f.rect(t, "charlie")
+			in := inkIn(f.tt.Image(), charlieRow)
+			if in == 0 {
+				t.Fatal("the source row drew no text before the drag")
+			}
 			f.press(t, "charlie")
 			f.tt.Move(100, 50)
 			f.tt.Advance(50 * time.Millisecond)
@@ -192,10 +224,12 @@ func TestSidebarDragReversesAndCancels(t *testing.T) {
 			case "capture":
 				f.tt.CancelPress()
 			}
+			// Move the pointer away so hover is not mistaken for ink.
+			f.tt.Move(350, 330)
 			f.tt.Advance(600 * time.Millisecond)
 			nearY(t, f.rect(t, "bravo").Y, before)
-			if got := f.tt.Image().At(20, 106); got != avatar {
-				t.Fatalf("cancel left source hidden: avatar %v, want %v", got, avatar)
+			if got := inkIn(f.tt.Image(), f.rect(t, "charlie")); got == 0 {
+				t.Fatal("cancel left source hidden")
 			}
 			if len(f.moves) != 0 {
 				t.Fatalf("cancel committed: %+v", f.moves)

@@ -56,6 +56,7 @@ type settingsFile struct {
 	// has rows to show.
 	AgentsWorkingFold string          `json:"agents_working_fold,omitempty"`
 	FoldedMachines    map[string]bool `json:"folded_machines"`
+	FoldedSpaces      map[string]bool `json:"folded_spaces,omitempty"`
 	// FoldedProjects are the project groups folded to their header, keyed by
 	// machine and working directory, as agentProject.foldKey names them.
 	FoldedProjects map[string]bool `json:"folded_projects,omitempty"`
@@ -79,6 +80,7 @@ func (s settingsState) file() settingsFile {
 		AgentsCollapsed: s.AgentsCollapsed, AgentsGrouping: s.AgentsGrouping,
 		AgentsWorkingFold: s.AgentsWorkingFold,
 		FoldedMachines:    s.FoldedMachines,
+		FoldedSpaces:      s.FoldedSpaces,
 		FoldedProjects:    s.FoldedProjects,
 	}
 }
@@ -135,6 +137,7 @@ func readSettings(data []byte, s settingsState) settingsState {
 		}
 	}
 	take("folded_machines", &s.FoldedMachines)
+	take("folded_spaces", &s.FoldedSpaces)
 	take("folded_projects", &s.FoldedProjects)
 	return s.sanitized()
 }
@@ -198,6 +201,9 @@ func (s settingsState) sanitized() settingsState {
 	}
 	if s.FoldedMachines == nil {
 		s.FoldedMachines = map[string]bool{}
+	}
+	if s.FoldedSpaces == nil {
+		s.FoldedSpaces = map[string]bool{}
 	}
 	if s.FoldedProjects == nil {
 		s.FoldedProjects = map[string]bool{}
@@ -265,6 +271,7 @@ func (a *App) LoadSettings() {
 	a.agentsCollapsed = a.settings.AgentsCollapsed
 	a.agentsWorkingFold = a.settings.AgentsWorkingFold
 	a.foldedMachines = a.settings.FoldedMachines
+	a.foldedSpaces = a.settings.FoldedSpaces
 	a.foldedProjects = a.settings.FoldedProjects
 	a.sidebarShown = a.SidebarWidth
 	if !a.SidebarOpen {
@@ -302,6 +309,7 @@ func (a *App) saveSettings() {
 func (a *App) rememberSettings(current settingsFile) {
 	current.MutedAgents = maps.Clone(current.MutedAgents)
 	current.FoldedMachines = maps.Clone(current.FoldedMachines)
+	current.FoldedSpaces = maps.Clone(current.FoldedSpaces)
 	current.FoldedProjects = maps.Clone(current.FoldedProjects)
 	a.savedSettingsFile = &current
 }
