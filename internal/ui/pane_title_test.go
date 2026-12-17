@@ -50,3 +50,27 @@ func TestPaneTitleShowsInTopLeft(t *testing.T) {
 		})
 	}
 }
+
+// The pane floats as a card inside the work area: its title sits inside the
+// card, and the card leaves the pane inset from the window edges.
+func TestPaneFloatsInsetInTheWorkArea(t *testing.T) {
+	RegisterFonts()
+	s := fullscreenSession(t)
+	s.SelectTab("full")
+	app := NewApp(s, ThemeByName("graphite"))
+	app.setLanguage("en")
+	app.SidebarOpen, app.sidebarShown = false, 0
+	for _, p := range s.Panes("full") {
+		app.starting[p.Pane+"|"+p.Terminal] = true
+	}
+	tt := myui.NewTester(app.View, 800, 500)
+	tt.Frame()
+	r, ok := tt.Find("shell")
+	if !ok {
+		t.Fatalf("pane title is not drawn: %q", tt.Texts())
+	}
+	edge := paneInset + paneBorder
+	if r.X < edge+12 || r.Y < edge+8 || r.X+r.W > 800-edge-12 || r.Y+r.H > edge+34 {
+		t.Fatalf("title at %+v is not inset in the floating card", r)
+	}
+}

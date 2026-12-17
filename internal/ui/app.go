@@ -33,6 +33,11 @@ const (
 	paneGap       float32 = 8
 	paneMinWidth  float32 = 80
 	paneMinHeight float32 = 60
+	// paneInset is the room the pane cards float inside, paneRadius their
+	// corner radius, and paneBorder the line around them.
+	paneInset  float32 = 10
+	paneRadius float32 = 12
+	paneBorder float32 = 1
 	// sidebarDuration is how long the sidebar takes to open or close.
 	sidebarDuration = 200 * time.Millisecond
 	// Keep a few recently visited tabs ready while bounding scrollback memory.
@@ -252,9 +257,6 @@ func (a *App) View(c *ui.Context) {
 	frame := t.windowFrame(c).Font(a.interfaceFont())
 	frame.Children(func() {
 		a.sidebar(c)
-		if a.sidebarShown > 0 {
-			ui.Box(c).Width(1).FillHeight().Background(t.Border)
-		}
 		a.work(c)
 	})
 	a.drawDialogs(c)
@@ -778,10 +780,11 @@ func (a *App) footerRow(c *ui.Context, icon, label string, dim bool, action func
 	}
 }
 
-// work lets the panes fill the right side of the window.
+// work lets the panes float in the right side of the window, as cards over
+// the chrome the sidebar sits on.
 func (a *App) work(c *ui.Context) {
-	ui.Row(c).Grow(1).FillHeight().Children(func() {
-		ui.Box(c).Grow(1).FillHeight().Children(func() { a.paneArea(c) })
+	ui.Row(c).Grow(1).FillHeight().Background(a.T.Chrome).Children(func() {
+		ui.Box(c).Grow(1).FillHeight().Padding(paneInset).Children(func() { a.paneArea(c) })
 		if a.panel != "" {
 			ui.Box(c).Width(panelWidth).FillHeight().Children(func() { a.panelView(c) })
 		}
@@ -1148,12 +1151,19 @@ func (a *App) applySize(el ui.Element, n *herdr.Node, axis string) ui.Element {
 	return el.Grow(1).FillWidth()
 }
 
-// paneCard gives one pane its title row and the terminal below it.
+// paneCard floats one pane as a card: its title row and the terminal below it.
 func (a *App) paneCard(c *ui.Context, p herdr.PaneInfo, _, _ float32) {
 	t := a.T
-	ui.Column(c.Key(p.Pane + "|" + p.Terminal)).Fill().Background(t.Background).Children(func() {
+	shadow := ui.RGBA(0, 0, 0, 0.22)
+	if !t.Dark {
+		shadow = ui.RGBA(0, 0, 0, 0.06)
+	}
+	ui.Column(c.Key(p.Pane+"|"+p.Terminal)).Fill().Background(t.Background).
+		Radius(paneRadius).Border(paneBorder, t.Border).
+		Shadow(0, 2, 8, 0, shadow).Clip().Children(func() {
 		a.paneTitle(c, p)
-		ui.Box(c).Grow(1).FillWidth().Children(func() {
+		inner := paneRadius - paneBorder
+		ui.Box(c).Grow(1).FillWidth().Radius(0, 0, inner, inner).Clip().Children(func() {
 			a.terminalView(c, p)
 		})
 	})
@@ -1169,7 +1179,7 @@ func (a *App) paneTitle(c *ui.Context, p herdr.PaneInfo) {
 	}
 	titleHeight := max(18, a.fontSize(17))
 	row := ui.Row(c).Height(titleHeight+16).Shrink(0).FillWidth().
-		Background(t.Background).Padding(8, 12, 8, 12).Gap(8).AlignItems(ui.Center)
+		Padding(8, 12, 8, 12).Gap(8).AlignItems(ui.Center)
 	row.Children(func() {
 		a.programIcon(c, p.Program, 16, t.Foreground)
 		ui.Text(c, name).FontSize(a.fontSize(12.5)).FontWeight(600).TextColor(t.Foreground).
