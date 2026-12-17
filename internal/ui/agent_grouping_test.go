@@ -438,10 +438,10 @@ func TestAgentListKeepsItsLastRowOffTheFooter(t *testing.T) {
 	}, 300, 320)
 	tt.Frame()
 	img := tt.Image()
-	chrome := app.T.Chrome
+	card := app.T.Raised
 	bottom := -1
 	for y := 299; y >= 0; y-- {
-		if p := img.RGBAAt(20, y); p.R != chrome.R || p.G != chrome.G || p.B != chrome.B {
+		if p := img.RGBAAt(134, y); p.R == card.R && p.G == card.G && p.B == card.B {
 			bottom = y
 			break
 		}
@@ -449,7 +449,8 @@ func TestAgentListKeepsItsLastRowOffTheFooter(t *testing.T) {
 	if bottom < 0 {
 		t.Fatal("the shelf's row is not drawn")
 	}
-	if want := 300 - int(agentListInset) - 1; bottom != want {
+	// One more pixel in is the row's border; its fill ends a pixel above it.
+	if want := 300 - int(agentListInset) - 2; bottom != want {
 		t.Errorf("the shelf's row ends at %v, want %v: %v px off the list's bottom", bottom, want, agentListInset)
 	}
 }

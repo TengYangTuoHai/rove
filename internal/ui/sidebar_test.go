@@ -275,20 +275,24 @@ func TestAgentRowNamesItsProjectAndMachine(t *testing.T) {
 	}
 
 	remote := draw(&herdr.Agent{SpaceName: "build", Machine: "gpu", Status: "working"}, "rove")
-	if texts := remote.Texts(); !slices.Equal(texts, []string{"build", "rove", "gpu"}) {
-		t.Fatalf("a remote agent's row = %q, want its name, project and machine", texts)
+	if texts := remote.Texts(); !slices.Equal(texts, []string{"build", "gpu", "·", "rove"}) {
+		t.Fatalf("a remote agent's row = %q, want its name, machine, separator and project", texts)
 	}
 	name, _ := remote.Find("build")
 	project, _ := remote.Find("rove")
 	machine, _ := remote.Find("gpu")
+	sep, _ := remote.Find("·")
 	if project.Y <= name.Y {
 		t.Errorf("the project starts at %v, not under the name at %v", project.Y, name.Y)
 	}
-	if project.X != name.X {
-		t.Errorf("the project starts at %v, not in the name's column at %v", project.X, name.X)
+	if machine.X <= name.X {
+		t.Errorf("the machine starts at %v, not in the column under the name at %v", machine.X, name.X)
 	}
-	if machine.X <= project.X {
-		t.Errorf("the machine starts at %v, not after the project at %v", machine.X, project.X)
+	if machine.X >= project.X {
+		t.Errorf("the machine starts at %v, not before the project at %v", machine.X, project.X)
+	}
+	if sep.X <= machine.X || sep.X >= project.X {
+		t.Errorf("the separator sits at %v, not between machine %v and project %v", sep.X, machine.X, project.X)
 	}
 	if d := machine.Y + machine.H/2 - (project.Y + project.H/2); d > 1 || d < -1 {
 		t.Errorf("the machine's chip sits %v off the project's line, want them together", d)

@@ -136,15 +136,13 @@ func (a *App) spaceItem(c *ui.Context, sp *herdr.Space, places []*herdr.Space, s
 	return element, source, height, folding
 }
 
-// sideTabRow is one of a space's tabs in the sidebar: its program, name,
-// status and, while it is the shown tab, its close button.
-func (a *App) sideTabRow(c *ui.Context, sp *herdr.Space, tab *herdr.Tab, active bool) ui.Element {
+// cardRow dresses a sidebar item as the raised card the shown tab wears: a
+// selected row gets the background, border and soft shadow, while every row
+// keeps a transparent border so selection never shifts its content.
+func (a *App) cardRow(row ui.Element, height float32, selected bool) {
 	t := a.T
-	look := a.tabAppearance(tab)
-	row := ui.Row(c.Key("tab-row:"+tab.ID)).Height(spaceTabHeight).FillWidth().
-		PaddingX(8).Gap(8).Radius(spaceTabHeight/2).AlignItems(ui.Center).
-		Border(1, ui.RGBA(0, 0, 0, 0)).Transition(sideRowTransition)
-	if active {
+	row.Radius(height/2).Border(1, ui.RGBA(0, 0, 0, 0))
+	if selected {
 		shadow := ui.RGBA(0, 0, 0, 0.10)
 		if t.Dark {
 			shadow = ui.RGBA(0, 0, 0, 0.35)
@@ -153,6 +151,16 @@ func (a *App) sideTabRow(c *ui.Context, sp *herdr.Space, tab *herdr.Tab, active 
 	} else if row.Hovered() {
 		row.Background(t.Hover)
 	}
+}
+
+// sideTabRow is one of a space's tabs in the sidebar: its program, name,
+// status and, while it is the shown tab, its close button.
+func (a *App) sideTabRow(c *ui.Context, sp *herdr.Space, tab *herdr.Tab, active bool) ui.Element {
+	t := a.T
+	look := a.tabAppearance(tab)
+	row := ui.Row(c.Key("tab-row:" + tab.ID)).Height(spaceTabHeight).FillWidth().
+		PaddingX(8).Gap(8).AlignItems(ui.Center).Transition(sideRowTransition)
+	a.cardRow(row, spaceTabHeight, active)
 	row.Cursor(ui.CursorPointer)
 	row.Children(func() {
 		a.programTile(c, look.lead.Program, sideTileWidth, sideTileHeight)
@@ -546,11 +554,13 @@ func (a *App) agentGroups(c *ui.Context, list []*herdr.Agent, all []*herdr.Termi
 func (a *App) agentStatusView(c *ui.Context, list []*herdr.Agent, all []*herdr.Terminal, places []*herdr.Space) {
 	groups, subs, projects := a.agentStatusGroups(list, all, places)
 	ui.Scroll(c).Grow(1).MinHeight(0).Children(func() {
-		ui.Column(c).FillWidth().PaddingX(8).Gap(2).Children(func() {
+		// The top inset leaves a selected first row's shadow its room inside
+		// the scroll's clip.
+		ui.Column(c).FillWidth().Padding(6, 8, 0, 8).Gap(2).Children(func() {
 			a.agentStatusRows(c, groups[agentActive], subs, projects)
 		})
 	})
-	ui.Column(c).Shrink(0).FillWidth().Padding(0, 0, agentListInset, 0).Gap(sideRowGap).Children(func() {
+	ui.Column(c).Shrink(0).FillWidth().Gap(sideRowGap).Children(func() {
 		for _, sec := range agentShelfSections {
 			a.agentShelf(c, sec, groups[sec.key], subs, projects)
 		}
@@ -624,13 +634,14 @@ func (a *App) agentShelf(c *ui.Context, sec agentSectionDef, mine []*herdr.Agent
 			return
 		}
 		content := min(agentShelfRowsHeight(mine, subs), agentShelfMaxHeight)
-		panel := ui.Column(c).FillWidth().Shrink(0).ClipY()
+		panel := ui.Column(c).FillWidth().Shrink(0)
 		if progress < 1 {
 			panel.Height(progress * content)
+			panel.ClipY()
 		}
 		panel.Children(func() {
 			ui.Scroll(c).Shrink(0).MaxHeight(agentShelfMaxHeight).Padding(0, 8, 0, 8).Children(func() {
-				ui.Column(c).FillWidth().Gap(sideRowGap).Children(func() {
+				ui.Column(c).FillWidth().Padding(6, 0, agentListInset, 0).Gap(sideRowGap).Children(func() {
 					a.agentStatusRows(c, mine, subs, projects)
 				})
 			})
@@ -643,9 +654,14 @@ func (a *App) agentShelf(c *ui.Context, sec agentSectionDef, mine []*herdr.Agent
 // shelf shows under status grouping alone, where every agent row is two lines
 // high.
 func agentShelfRowsHeight(mine []*herdr.Agent, subs map[string][]subRow) float32 {
-	var h float32
-	for _, ag := range mine {
-		if h > 0 {
+	if len(mine) == 0 {
+		return 0
+	}
+	// The shelf's rows carry the inner padding its selected card's shadow
+	// needs, so the fold clips at the height they settle at.
+	h := 6 + agentListInset
+	for i, ag := range mine {
+		if i > 0 {
 			h += sideRowGap
 		}
 		h += agentRowHeight
@@ -792,9 +808,10 @@ func (a *App) agentProjectGroups(c *ui.Context, list []*herdr.Agent, all []*herd
 				rows += len(subs[ag.Address])
 			}
 			content := agentProjectRowsHeight(rows)
-			panel := ui.Column(c).FillWidth().Shrink(0).Gap(sideRowGap).ClipY()
+			panel := ui.Column(c).FillWidth().Shrink(0).Gap(sideRowGap)
 			if progress < 1 {
 				panel.Height(progress * content)
+				panel.ClipY()
 			}
 			panel.Children(func() {
 				for _, ag := range group.Agents {
@@ -1035,13 +1052,10 @@ func subAgents(all []*herdr.Terminal, shown map[string]bool, parent string, lead
 func (a *App) subAgentRow(c *ui.Context, sub subRow) {
 	t := a.T
 	term := sub.Term
-	row := ui.Row(c.Key(term.Address)).Height(26).FillWidth().PaddingX(8).Radius(8).AlignItems(ui.Center).
+	peeked := a.overlay == "peek" && a.peek.addr == term.Address
+	row := ui.Row(c.Key(term.Address)).Height(26).FillWidth().PaddingX(7).AlignItems(ui.Center).
 		Transition(sideAgentTransition)
-	if a.overlay == "peek" && a.peek.addr == term.Address {
-		row.Background(t.Selected)
-	} else if row.Hovered() {
-		row.Background(t.Hover)
-	}
+	a.cardRow(row, 26, peeked)
 	row.Cursor(ui.CursorPointer)
 	row.Children(func() {
 		for _, line := range sub.Lines {
@@ -1052,7 +1066,11 @@ func (a *App) subAgentRow(c *ui.Context, sub subRow) {
 		ui.Box(c).Width(8)
 		a.programTile(c, herdr.Program(term), subTileWidth, subTileHeight)
 		ui.Box(c).Width(8)
-		ui.Text(c, terminalName(term, term.Address)).FontSize(a.fontSize(12.5)).TextColor(t.Muted).Grow(1).MinWidth(0).SingleLine()
+		color := t.Muted
+		if peeked {
+			color = t.Foreground
+		}
+		ui.Text(c, terminalName(term, term.Address)).FontSize(a.fontSize(12.5)).TextColor(color).Grow(1).MinWidth(0).SingleLine()
 		a.agentStatusEnd(c, subWord(term.Word()))
 	})
 	if row.Clicked() {
@@ -1061,26 +1079,25 @@ func (a *App) subAgentRow(c *ui.Context, sub subRow) {
 }
 
 // agentRow is one agent. Under status grouping it is two lines high: the
-// name and status as before, then the project it works in on the left and the
-// machine it runs on at the right. Project grouping keeps the 26 px row, since
-// its header already names both.
+// name, then the machine it runs on before the project it works in. Project
+// grouping keeps the 26 px row, since its header already names both.
 func (a *App) agentRow(c *ui.Context, ag *herdr.Agent, project string) {
 	t := a.T
 	twoLines := a.settings.AgentsGrouping != agentsByProject
-	row := ui.Row(c.Key(ag.Address)).FillWidth().Gap(8).AlignItems(ui.Center).Radius(8).
+	row := ui.Row(c.Key(ag.Address)).FillWidth().Gap(8).AlignItems(ui.Center).
 		Transition(sideAgentTransition)
+	height := float32(26)
 	if twoLines {
 		// The tile centers on the whole two-line row, so a row reads as one
-		// item: its program beside the name, the project under both.
-		row.Height(agentRowHeight).Padding(2, 8, 2, 8)
+		// item: its program beside the name, the project under both. The
+		// padding leaves the border its room, so selected and plain rows keep
+		// the same content box.
+		height = agentRowHeight
+		row.Height(agentRowHeight).Padding(1, 7, 1, 7)
 	} else {
-		row.Height(26).PaddingX(8)
+		row.Height(26).PaddingX(7)
 	}
-	if ag.Focused {
-		row.Background(t.Selected)
-	} else if row.Hovered() {
-		row.Background(t.Hover)
-	}
+	a.cardRow(row, height, ag.Focused)
 	row.Cursor(ui.CursorPointer)
 	row.Children(func() {
 		a.programTile(c, ag.Program, sideTileWidth, sideTileHeight)
@@ -1100,26 +1117,27 @@ func (a *App) agentRow(c *ui.Context, ag *herdr.Agent, project string) {
 				top := ui.Row(c).Height(agentTitleLine).FillWidth().Gap(8).AlignItems(ui.Center)
 				top.Children(func() {
 					ui.Text(c, name).FontSize(a.fontSize(12.5)).TextColor(color).Grow(1).MinWidth(0).SingleLine()
-					a.agentStatusEnd(c, ag.Status)
 				})
-				bottom := ui.Row(c).Height(agentMetaLine).FillWidth().Gap(8).AlignItems(ui.Center)
+				bottom := ui.Row(c).Height(agentMetaLine).FillWidth().Gap(6).AlignItems(ui.Center)
 				bottom.Children(func() {
 					label := project
 					if label == "" {
 						label = a.tr("Unknown project")
 					}
-					ui.Text(c, label).FontSize(a.fontSize(10.5)).TextColor(t.Muted).Grow(1).MinWidth(0).SingleLine()
-					// The same chip the project headers use, so a remote agent
-					// reads like a remote project.
+					// The same chip the project headers use, before the
+					// project it works in, so a remote agent reads like a
+					// remote project at a glance.
 					if ag.Machine != "" {
 						a.machineName(c, ag.Machine)
+						ui.Text(c, "·").FontSize(a.fontSize(10.5)).TextColor(t.Dim).Shrink(0)
 					}
+					ui.Text(c, label).FontSize(a.fontSize(10.5)).TextColor(t.Muted).Grow(1).MinWidth(0).SingleLine()
 				})
 			})
-			return
+		} else {
+			ui.Text(c, name).FontSize(a.fontSize(12.5)).TextColor(color).Grow(1).MinWidth(0).SingleLine()
 		}
-		ui.Text(c, name).FontSize(a.fontSize(12.5)).TextColor(color).Grow(1).MinWidth(0).SingleLine()
-		// The project header already names the machine for all its agents.
+		// The status mark centers on the whole row, not just its title line.
 		a.agentStatusEnd(c, ag.Status)
 	})
 	if row.Clicked() {
@@ -1132,7 +1150,7 @@ func (a *App) agentRow(c *ui.Context, ag *herdr.Agent, project string) {
 // one word becomes another.
 const (
 	agentRowHeight float32 = 40
-	agentTitleLine float32 = 22
+	agentTitleLine float32 = 18
 	agentMetaLine  float32 = 14
 	agentMarkSlot  float32 = 20
 	// agentListInset is the air under the list's last row, between it and the
