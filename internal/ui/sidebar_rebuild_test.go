@@ -2,9 +2,8 @@ package ui
 
 import (
 	"fmt"
-	"slices"
+	"runtime"
 	"testing"
-	"time"
 
 	myui "github.com/egoist/mygo/ui"
 
@@ -12,7 +11,7 @@ import (
 )
 
 // rebuildCostBackend answers the few model reads the sidebar rows make, for a
-// frame-cost check with no core process behind it.
+// rebuild check with no core process behind it.
 type rebuildCostBackend struct {
 	Backend
 }
@@ -22,12 +21,24 @@ func (rebuildCostBackend) GitOf(*herdr.Space) herdr.GitStat { return herdr.GitSt
 func (rebuildCostBackend) Panes(string) []herdr.PaneInfo    { return nil }
 func (rebuildCostBackend) MachineReady(string) bool         { return false }
 
-// TestSidebarRebuildsKeepFrameCostFlat guards against per-frame UI state that
-// MyGo keeps until the window closes: binding a fresh ui.Handle to a row every
-// build appends a reference to the engine, so each rebuild scans all earlier
-// ones. A working agent's spinner keeps frames coming while it runs, which
-// turned that growth into steadily slower frames and an apparent hang.
-func TestSidebarRebuildsKeepFrameCostFlat(t *testing.T) {
+// liveHeap returns the heap still held after collecting garbage. Keeping tt
+// alive across the reads is what keeps the window's state, and anything it
+// retained, from being collected as dead before it is measured.
+func liveHeap(tt *myui.Tester) uint64 {
+	runtime.GC()
+	runtime.GC()
+	var ms runtime.MemStats
+	runtime.ReadMemStats(&ms)
+	runtime.KeepAlive(tt)
+	return ms.HeapAlloc
+}
+
+// TestSidebarRebuildsDoNotRetainBindings guards against per-frame UI state
+// that MyGo keeps until the window closes: binding a fresh ui.Handle to a row
+// every build appends a reference to the engine, so rebuilds retain more and
+// more objects. A working agent's spinner keeps frames coming while it runs,
+// which turned that growth into steadily slower frames and an apparent hang.
+func TestSidebarRebuildsDoNotRetainBindings(t *testing.T) {
 	RegisterFonts()
 	app := NewApp(&herdr.Session{}, ThemeByName("graphite"))
 	app.S = rebuildCostBackend{}
@@ -48,25 +59,15 @@ func TestSidebarRebuildsKeepFrameCostFlat(t *testing.T) {
 		app.spaceItems(c, places, machines, nil)
 	}, 300, 800)
 
-	const warmup, frames, window = 20, 400, 50
-	for i := 0; i < warmup; i++ {
+	for i := 0; i < 100; i++ {
 		tt.Frame()
 	}
-	durations := make([]time.Duration, frames)
-	for i := range durations {
-		start := time.Now()
+	before := liveHeap(tt)
+	for i := 0; i < 400; i++ {
 		tt.Frame()
-		durations[i] = time.Since(start)
 	}
-	median := func(ds []time.Duration) time.Duration {
-		sorted := append([]time.Duration(nil), ds...)
-		slices.Sort(sorted)
-		return sorted[len(sorted)/2]
-	}
-	first := median(durations[:window])
-	last := median(durations[frames-window:])
-	ratio := float64(last) / float64(first)
-	if ratio > 1.5 {
-		t.Fatalf("sidebar frames slowed as they rebuilt: first median %v, last median %v (%.2fx)", first, last, ratio)
+	after := liveHeap(tt)
+	if growth := int64(after) - int64(before); growth > 4<<20 {
+		t.Fatalf("repeated sidebar rebuilds retained %.1f MiB of heap", float64(growth)/(1<<20))
 	}
 }
