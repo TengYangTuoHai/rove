@@ -77,9 +77,9 @@ func (a *App) OpenPanel(id string) {
 	a.Repaint()
 }
 
-// panelView draws the side panel the top bar's buttons show.
-func (a *App) panelView(c *ui.Context) {
-	switch a.panel {
+// panelView draws one side panel: its id's view.
+func (a *App) panelView(c *ui.Context, id string) {
+	switch id {
 	case "files":
 		a.filesPanelView(c)
 	case "changes":

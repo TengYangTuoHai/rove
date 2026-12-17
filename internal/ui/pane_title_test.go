@@ -3,6 +3,7 @@ package ui
 import (
 	"strings"
 	"testing"
+	"time"
 
 	myui "github.com/egoist/mygo/ui"
 
@@ -47,7 +48,52 @@ func TestPaneTitleShowsInTopLeft(t *testing.T) {
 					t.Fatalf("folder %q at %+v is not beside the title %+v", tc.folder, f, r)
 				}
 			}
+			files, ok := tt.Find("Files")
+			if !ok {
+				t.Fatalf("Files button is not drawn: %q", tt.Texts())
+			}
+			changes, ok := tt.Find("Changes")
+			if !ok {
+				t.Fatalf("Changes button is not drawn: %q", tt.Texts())
+			}
+			if files.X < r.X+r.W || changes.X < files.X+files.W || changes.X+changes.W > 400-12 || files.Y < 0 || files.Y+files.H > 40 {
+				t.Fatalf("Files %+v and Changes %+v are not at the right of the title %+v", files, changes, r)
+			}
 		})
+	}
+}
+
+// The Files and Changes buttons at the right of the title row toggle their
+// panels beside the panes.
+func TestPaneTitlePanelButtonsTogglePanels(t *testing.T) {
+	RegisterFonts()
+	app := NewApp(&herdr.Session{}, ThemeByName("graphite"))
+	app.setLanguage("en")
+	pane := herdr.PaneInfo{Pane: "p", Title: "bash", Cwd: "/work/rove"}
+	tt := myui.NewTester(func(c *myui.Context) {
+		app.W, app.H = c.Size()
+		myui.Box(c).Fill().Children(func() { app.paneCard(c, pane, 0, 0) })
+	}, 400, 200)
+	tt.Frame()
+	if err := tt.Click("Files"); err != nil {
+		t.Fatal(err)
+	}
+	if app.panel != "files" {
+		t.Fatalf("clicking Files opened panel %q", app.panel)
+	}
+	tt.Frame()
+	if err := tt.Click("Changes"); err != nil {
+		t.Fatal(err)
+	}
+	if app.panel != "changes" {
+		t.Fatalf("clicking Changes opened panel %q", app.panel)
+	}
+	tt.Frame()
+	if err := tt.Click("Changes"); err != nil {
+		t.Fatal(err)
+	}
+	if app.panel != "" {
+		t.Fatalf("clicking Changes again left panel %q open", app.panel)
 	}
 }
 
@@ -73,4 +119,57 @@ func TestPaneFloatsInsetInTheWorkArea(t *testing.T) {
 	if r.X < edge+12 || r.Y < edge+8 || r.X+r.W > 800-edge-12 || r.Y+r.H > edge+34 {
 		t.Fatalf("title at %+v is not inset in the floating card", r)
 	}
+	before, ok := tt.Find("Changes")
+	if !ok {
+		t.Fatalf("Changes button is not drawn: %q", tt.Texts())
+	}
+	if err := tt.Click("Files"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if app.panel != "files" {
+		t.Fatalf("clicking Files opened panel %q", app.panel)
+	}
+	if !tt.FramePending() {
+		t.Fatal("the panel did not animate open")
+	}
+	after := settlePanel(t, tt)
+	if after.X >= before.X {
+		t.Fatalf("Changes button did not move left of the open panel: before %+v, after %+v", before, after)
+	}
+	cardRight := after.X + after.W + 12 + paneBorder
+	panelLeft := float32(800 - paneInset - panelWidth)
+	if cardRight > panelLeft-paneInset {
+		t.Fatalf("floating card ends at %v, not left of the panel at %v outside the floating area", cardRight, panelLeft)
+	}
+	app.OpenPanel("files")
+	tt.Frame()
+	if app.panel != "" {
+		t.Fatalf("clicking Files again left panel %q open", app.panel)
+	}
+	if !tt.FramePending() {
+		t.Fatal("the panel did not animate shut")
+	}
+	closed := settlePanel(t, tt)
+	if closed.X <= after.X {
+		t.Fatalf("Changes button did not move back as the panel closed: open %+v, closed %+v", after, closed)
+	}
+}
+
+// settlePanel draws frames until the panel's slide is done and returns the
+// resting Changes button.
+func settlePanel(t *testing.T, tt *myui.Tester) myui.Rect {
+	t.Helper()
+	for i := 0; i < 20 && tt.FramePending(); i++ {
+		tt.Advance(50 * time.Millisecond)
+	}
+	if tt.FramePending() {
+		t.Fatal("the panel kept animating")
+	}
+	tt.Frame()
+	r, ok := tt.Find("Changes")
+	if !ok {
+		t.Fatalf("Changes button is not drawn: %q", tt.Texts())
+	}
+	return r
 }

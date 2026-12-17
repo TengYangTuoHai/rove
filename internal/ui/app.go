@@ -38,8 +38,10 @@ const (
 	paneInset  float32 = 10
 	paneRadius float32 = 12
 	paneBorder float32 = 1
-	// sidebarDuration is how long the sidebar takes to open or close.
+	// sidebarDuration is how long the sidebar takes to open or close, and
+	// panelDuration how long the side panel slides open or shut.
 	sidebarDuration = 200 * time.Millisecond
+	panelDuration   = 200 * time.Millisecond
 	// Keep a few recently visited tabs ready while bounding scrollback memory.
 	maxHiddenTerminals = 4
 )
@@ -145,6 +147,7 @@ type App struct {
 	menuY     float32
 
 	panel         string
+	panelShown    string // the panel drawn while it slides shut
 	files         filesPanel
 	changes       changesPanel
 	commitMessage string
@@ -781,13 +784,38 @@ func (a *App) footerRow(c *ui.Context, icon, label string, dim bool, action func
 }
 
 // work lets the panes float in the right side of the window, as cards over
-// the chrome the sidebar sits on.
+// the chrome the sidebar sits on. An open panel slides in beside them, outside
+// the floating cards.
 func (a *App) work(c *ui.Context) {
-	ui.Row(c).Grow(1).FillHeight().Background(a.T.Chrome).Children(func() {
-		ui.Box(c).Grow(1).FillHeight().Padding(paneInset).Children(func() { a.paneArea(c) })
-		if a.panel != "" {
-			ui.Box(c).Width(panelWidth).FillHeight().Children(func() { a.panelView(c) })
-		}
+	ui.Row(c).Grow(1).FillHeight().Background(a.T.Chrome).
+		Padding(paneInset).Children(func() {
+		ui.Box(c).Grow(1).FillHeight().Children(func() { a.paneArea(c) })
+		a.panelDock(c)
+	})
+}
+
+// panelDock is the side panel's animated drawer at the right of the work
+// area. Its width includes the room between it and the panes, so a closed
+// drawer takes no space and the panel keeps its width as it slides.
+func (a *App) panelDock(c *ui.Context) {
+	target := float32(0)
+	if a.panel != "" {
+		target = panelWidth + paneInset
+		a.panelShown = a.panel
+	}
+	dock := ui.Row(c).FillHeight().Shrink(0).ClipX()
+	width := dock.AnimateWith("panel-width", target, panelDuration, ui.EaseInOut)
+	dock.Width(width)
+	if width <= 0 || a.panelShown == "" {
+		return
+	}
+	dock.Children(func() {
+		ui.Box(c).Width(panelWidth+paneInset).FillHeight().Shrink(0).
+			Padding(0, 0, 0, paneInset).Children(func() {
+			ui.Box(c).Grow(1).FillHeight().Children(func() {
+				a.panelView(c, a.panelShown)
+			})
+		})
 	})
 }
 
@@ -853,25 +881,23 @@ func (a *App) newMenuButton(c *ui.Context) {
 	}
 }
 
-// panelButton is Files or Changes in the top bar.
-func (a *App) panelButton(c *ui.Context, id, label string) {
+// panelButton is Files or Changes, an icon at the right of a pane's title
+// row. tip names it for the pointer and for assistive technology.
+func (a *App) panelButton(c *ui.Context, id, tip string) {
 	t := a.T
 	on := a.panel == id
-	row := ui.Row(c).Height(26).PaddingX(8).Gap(5).Radius(6).AlignItems(ui.Center).Background(t.Chrome)
+	b := ui.Box(c).Size(26, 26).Shrink(0).Radius(6).Center().Label(tip).Tooltip(tip).
+		Cursor(ui.CursorPointer)
 	color := t.Muted
 	if on {
-		row.Background(t.Selected)
+		b.Background(t.Selected)
+		color = t.Foreground
+	} else if b.Hovered() {
+		b.Background(t.Hover)
 		color = t.Foreground
 	}
-	row.Cursor(ui.CursorPointer)
-	if row.Hovered() && !on {
-		row.Background(t.Hover)
-	}
-	row.Children(func() {
-		a.icon(c, id, 14, color)
-		ui.Text(c, label).FontSize(a.fontSize(12)).TextColor(color)
-	})
-	if row.Clicked() {
+	b.Children(func() { a.icon(c, id, 15, color) })
+	if b.Clicked() {
 		a.OpenPanel(id)
 	}
 }
@@ -1170,7 +1196,7 @@ func (a *App) paneCard(c *ui.Context, p herdr.PaneInfo, _, _ float32) {
 }
 
 // paneTitle is the pane's title row: its program, name and folder above the
-// terminal.
+// terminal, with the Files and Changes buttons at the right.
 func (a *App) paneTitle(c *ui.Context, p herdr.PaneInfo) {
 	t := a.T
 	name := p.Title
@@ -1187,7 +1213,13 @@ func (a *App) paneTitle(c *ui.Context, p herdr.PaneInfo) {
 		if p.Cwd != "" {
 			ui.Text(c, herdr.ShortFolder(p.Cwd)).FontSize(a.fontSize(12.5)).TextColor(t.Muted).
 				Grow(1).MinWidth(0).SingleLine().TruncateMiddle().Tooltip(p.Cwd)
+		} else {
+			ui.Spacer(c)
 		}
+		ui.Row(c).Gap(2).Shrink(0).Children(func() {
+			a.panelButton(c, "files", a.tr("Files"))
+			a.panelButton(c, "changes", a.tr("Changes"))
+		})
 	})
 }
 
