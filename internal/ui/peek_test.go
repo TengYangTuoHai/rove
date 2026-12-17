@@ -2,6 +2,7 @@ package ui
 
 import (
 	"io"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -224,6 +225,11 @@ func TestPeekTakesTheKeysOfTheTerminalItShows(t *testing.T) {
 	tt := myui.NewTester(app.View, 1280, 820)
 	tt.SetFocused(true)
 	tt.Frame()
+	if runtime.GOOS == "linux" {
+		if active, noInputMethod := tt.TextInputActive(); !active || !noInputMethod {
+			t.Fatalf("peek terminal text input active=%v noInputMethod=%v, want input methods off", active, noInputMethod)
+		}
+	}
 	tt.Key(0, myui.KeyEscape)
 	if app.overlay != "peek" {
 		t.Fatal("Escape closed the peek instead of reaching its terminal")

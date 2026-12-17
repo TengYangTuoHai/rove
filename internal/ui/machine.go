@@ -356,7 +356,7 @@ func (a *App) machineTerminal(c *ui.Context, st machineAddState) {
 		ui.Box(c).Height(1).FillWidth().Background(t.Border)
 		ui.Box(c).Grow(1).FillWidth().Background(t.Background).Children(func() {
 			if term := a.terminalFor(herdr.PaneInfo{Pane: "machine-add", Terminal: st.term}); term != nil {
-				view := terminal.View(c, term).Fill()
+				view := terminalInputMethod(terminal.View(c, term).Fill())
 				if a.focusTerm != term {
 					a.focusTerm = term
 					view.Focus()
