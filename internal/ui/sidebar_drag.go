@@ -8,11 +8,23 @@ import (
 )
 
 const (
-	sideRowHeight float32 = 26
-	sideRowGap    float32 = 2
+	sideRowHeight  float32 = 26
+	sideRowGap     float32 = 2
+	sideRowPadding float32 = 8
 	// spaceTabHeight is a tab row's height under its space: taller than the
 	// other sidebar rows so the active tab's pill reads as a card.
 	spaceTabHeight float32 = 30
+	// sideMachineIcon is the monitor or server icon in a machine header; its
+	// center anchors the vertical guide running beside that machine's spaces.
+	sideMachineIcon float32 = 13
+	sideMachineGap  float32 = 7
+	// sideTreeIndent aligns a machine's spaces with the machine's label, and
+	// sideTabIndent indents a space's tabs past its name. Each guide sits on
+	// the visual edge of the parent above it.
+	sideTreeIndent float32 = sideMachineIcon + sideMachineGap
+	sideTreeGuide  float32 = sideRowPadding + (sideMachineIcon-1)/2
+	sideTabIndent  float32 = 16
+	sideTabGuide   float32 = sideRowPadding
 )
 
 var sideRowMotion = ui.Animation{Spring: ui.SpringOptions{Duration: 220 * time.Millisecond}}

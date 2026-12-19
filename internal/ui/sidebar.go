@@ -17,7 +17,7 @@ func (a *App) spaces(c *ui.Context) {
 	ui.Column(c).Fill().Background(t.Chrome).Children(func() {
 		header := ui.Row(c).Height(31).FillWidth().Padding(0, 10, 0, 16).AlignItems(ui.Center).Justify(ui.SpaceBetween)
 		header.Children(func() {
-			ui.Text(c, a.tr("Spaces")).FontSize(a.fontSize(11.5)).TextColor(t.Dim)
+			ui.Text(c, a.tr("Spaces")).FontSize(a.fontSize(11.5)).FontWeight(500).TextColor(t.Dim)
 			a.iconButton(c, "plus", 26, a.tr("New space"), func() { a.newSpace() })
 		})
 		viewport := ui.Scroll(c).Grow(1).Padding(0, 8, 14, 8)
@@ -120,7 +120,8 @@ func (a *App) spaceItem(c *ui.Context, sp *herdr.Space, places []*herdr.Space, s
 			panel.ClipY()
 		}
 		panel.Children(func() {
-			ui.Column(c).FillWidth().Padding(sideRowGap, 0, 0, 0).Gap(sideRowGap).Children(func() {
+			ui.Box(c).Absolute().Top(sideRowGap).Bottom(sideRowGap).Left(sideTabGuide).Width(1).Background(a.T.Border)
+			ui.Column(c).FillWidth().Padding(sideRowGap, 0, 0, sideTabIndent).Gap(sideRowGap).Children(func() {
 				list := sideList{ID: sp.ID, top: relY + sideRowHeight + sideRowGap}
 				for i, tab := range sp.Tabs {
 					row := a.sideTabRow(c, sp, tab, sp.Active && tab.Active)
@@ -158,7 +159,7 @@ func (a *App) sideTabRow(c *ui.Context, sp *herdr.Space, tab *herdr.Tab, active 
 	t := a.T
 	look := a.tabAppearance(tab)
 	row := ui.Row(c.Key("tab-row:" + tab.ID)).Height(spaceTabHeight).FillWidth().
-		PaddingX(8).Gap(8).AlignItems(ui.Center).Transition(sideRowTransition)
+		PaddingX(sideRowPadding).Gap(8).AlignItems(ui.Center).Transition(sideRowTransition)
 	a.cardRow(row, spaceTabHeight, active)
 	row.Cursor(ui.CursorPointer)
 	row.Children(func() {
@@ -168,10 +169,12 @@ func (a *App) sideTabRow(c *ui.Context, sp *herdr.Space, tab *herdr.Tab, active 
 			label += " Z"
 		}
 		color := t.Muted
+		weight := 400
 		if active {
 			color = t.Foreground
+			weight = 500
 		}
-		ui.Text(c, label).FontSize(a.fontSize(13)).TextColor(color).Grow(1).MinWidth(0).SingleLine()
+		ui.Text(c, label).FontSize(a.fontSize(12.5)).FontWeight(weight).TextColor(color).Grow(1).MinWidth(0).SingleLine()
 		switch look.status {
 		case "working":
 			a.spinner(c, 12, t.Working)
@@ -287,8 +290,9 @@ func (a *App) spaceRow(c *ui.Context, sp *herdr.Space, places []*herdr.Space, st
 	t := a.T
 	spaceName := a.S.SpaceName(sp)
 	state := states[sp.ID]
-	row := ui.Row(c.Key(sideDrag{Kind: "space", ID: sp.ID})).Height(sideRowHeight).FillWidth().PaddingX(8).Radius(8).AlignItems(ui.Center)
-	if row.Hovered() {
+	row := ui.Row(c.Key(sideDrag{Kind: "space", ID: sp.ID})).Height(sideRowHeight).FillWidth().PaddingX(sideRowPadding).Radius(8).AlignItems(ui.Center)
+	hovered := row.Hovered()
+	if hovered {
 		row.Background(t.Hover)
 	}
 	row.Cursor(ui.CursorPointer)
@@ -303,11 +307,15 @@ func (a *App) spaceRow(c *ui.Context, sp *herdr.Space, places []*herdr.Space, st
 	row.Children(func() {
 		ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
 			name := spaceName
+			color := t.Dim
+			if sp.Active || hovered {
+				color = t.Muted
+			}
 			// SingleLine keeps a long name on its row's height: it ends in
-			// an ellipsis rather than wrapping the row into two. Space
-			// headers are muted and lighter than a pane title, and heavier
-			// than the tabs they hold, so the three never read alike.
-			ui.Text(c, name).FontSize(a.fontSize(13)).FontWeight(500).TextColor(t.Dim).MaxWidth(170).
+			// an ellipsis rather than wrapping the row into two. Space labels
+			// stay quieter than the machine headers above them and the tabs
+			// nested beneath them.
+			ui.Text(c, name).FontSize(a.fontSize(12)).FontWeight(500).TextColor(color).MaxWidth(170).
 				SingleLine().Shrink(1).MinWidth(0)
 			if state.status != "" {
 				ui.Box(c).Size(6, 6).Radius(3).Background(t.Status(state.status))
@@ -316,7 +324,7 @@ func (a *App) spaceRow(c *ui.Context, sp *herdr.Space, places []*herdr.Space, st
 			if tail := a.gitTail(sp, name); tail != "" {
 				a.gitChip(c, tail)
 			}
-			if len(sp.Tabs) > 0 && row.Hovered() {
+			if len(sp.Tabs) > 0 {
 				icon := "chevron-down"
 				if folded {
 					icon = "chevron-right"
@@ -1285,7 +1293,7 @@ func (a *App) machineGroup(c *ui.Context, name string, places []*herdr.Space, ma
 	progress := element.AnimateTo("fold", open, sideRowMotion)
 	group.element = element
 	element.Children(func() {
-		head := ui.Row(c.Key("header")).Height(sideRowHeight).FillWidth().PaddingX(8).Gap(7).Radius(8).AlignItems(ui.Center)
+		head := ui.Row(c.Key("header")).Height(sideRowHeight).FillWidth().PaddingX(sideRowPadding).Gap(sideMachineGap).Radius(8).AlignItems(ui.Center)
 		group.head = head
 		head.Cursor(ui.CursorPointer)
 		var plus ui.Element
@@ -1294,12 +1302,12 @@ func (a *App) machineGroup(c *ui.Context, name string, places []*herdr.Space, ma
 			if name != "" {
 				icon = "server"
 			}
-			a.icon(c, icon, 13, t.Dim)
+			a.icon(c, icon, sideMachineIcon, t.Muted)
 			label := name
 			if label == "" {
 				label = a.tr("This computer")
 			}
-			ui.Text(c, label).FontSize(a.fontSize(11)).TextColor(t.Dim).Grow(1).Ellipsis("…")
+			ui.Text(c, label).FontSize(a.fontSize(12)).FontWeight(500).TextColor(t.Muted).Grow(1).Ellipsis("…")
 			if info != nil && info.StopsAtLogout() {
 				tip := a.tr("Agents stop when you disconnect. Click for the fix.")
 				mark := ui.Box(c).Size(15, 15).Shrink(0).Radius(4).Center().Label(tip).Tooltip(tip).
@@ -1354,14 +1362,15 @@ func (a *App) machineGroup(c *ui.Context, name string, places []*herdr.Space, ma
 		// back with the group rather than under the next machine. Building
 		// them first measures the tab rows a space holds, so the clip and the
 		// groups below follow a space folding its tabs as well.
-		panel := ui.Column(c).Shrink(0)
+		panel := ui.Column(c).FillWidth().Shrink(0)
 		var content float32
 		switch {
 		case len(mine) > 0:
 			var inner float32
 			rows := 0
 			panel.Children(func() {
-				ui.Column(c).Shrink(0).Padding(sideRowGap, 0, 0, 0).Gap(sideRowGap).Children(func() {
+				ui.Box(c).Absolute().Top(sideRowGap).Bottom(sideRowGap).Left(sideTreeGuide).Width(1).Background(t.Border)
+				ui.Column(c).FillWidth().Shrink(0).Padding(sideRowGap, 0, 0, sideTreeIndent).Gap(sideRowGap).Children(func() {
 					for _, sp := range mine {
 						relY := group.spaces.nextY
 						item, source, height, folding := a.spaceItem(c, sp, places, states, relY, &group.tabs)
@@ -1377,8 +1386,9 @@ func (a *App) machineGroup(c *ui.Context, name string, places []*herdr.Space, ma
 			}
 		case ready:
 			panel.Children(func() {
-				ui.Column(c).Shrink(0).Padding(sideRowGap, 0, 0, 0).Gap(sideRowGap).Children(func() {
-					row := ui.Row(c).Height(sideRowHeight).PaddingX(8).Gap(7).AlignItems(ui.Center).Radius(8)
+				ui.Box(c).Absolute().Top(sideRowGap).Bottom(sideRowGap).Left(sideTreeGuide).Width(1).Background(t.Border)
+				ui.Column(c).FillWidth().Shrink(0).Padding(sideRowGap, 0, 0, sideTreeIndent).Gap(sideRowGap).Children(func() {
+					row := ui.Row(c).Height(sideRowHeight).FillWidth().PaddingX(sideRowPadding).Gap(sideMachineGap).AlignItems(ui.Center).Radius(8)
 					if row.Hovered() {
 						row.Background(t.Hover)
 					}
@@ -1395,8 +1405,9 @@ func (a *App) machineGroup(c *ui.Context, name string, places []*herdr.Space, ma
 			content = sideRowHeight + sideRowGap
 		case connected:
 			panel.Children(func() {
-				ui.Column(c).Shrink(0).Padding(sideRowGap, 0, 0, 0).Gap(sideRowGap).Children(func() {
-					ui.Row(c).Height(28).PaddingX(8).AlignItems(ui.Center).Children(func() {
+				ui.Box(c).Absolute().Top(sideRowGap).Bottom(sideRowGap).Left(sideTreeGuide).Width(1).Background(t.Border)
+				ui.Column(c).FillWidth().Shrink(0).Padding(sideRowGap, 0, 0, sideTreeIndent).Gap(sideRowGap).Children(func() {
+					ui.Row(c).Height(28).FillWidth().PaddingX(sideRowPadding).AlignItems(ui.Center).Children(func() {
 						ui.Text(c, a.tr("Loading…")).FontSize(a.fontSize(12)).TextColor(t.Dim)
 					})
 				})

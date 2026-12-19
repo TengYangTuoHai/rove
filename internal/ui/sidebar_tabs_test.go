@@ -197,3 +197,27 @@ func TestTabsLiveInSidebarNotTopBar(t *testing.T) {
 		t.Fatalf("clicking a sidebar tab selected %+v", tab)
 	}
 }
+
+// Each level under Spaces steps inward: a machine's spaces align with the
+// machine's label, and a space's tabs sit further in past the space's row.
+func TestSpacesTreeHierarchyAlignment(t *testing.T) {
+	local := spaceWithTabs("local", false)
+	remote := spaceWithTabs("remote", true, "work")
+	remote.Machine = strp("gpu")
+	machines := []*herdr.Machine{{Name: "gpu", State: "connected"}}
+	f := newSidebarDragTest(t, []*herdr.Space{local, remote}, machines, 320)
+	settleSidebar(t, f.tt)
+
+	gpu := f.rect(t, "gpu")
+	space := f.rect(t, "remote")
+	tab := f.rect(t, "work")
+	if space.X != gpu.X {
+		t.Fatalf("space label at %v does not align with machine label at %v", space.X, gpu.X)
+	}
+	// The tab row indents by sideTabIndent beyond its space, then adds the
+	// card border, row padding, tile and gap before its text starts.
+	wantTabMin := space.X + sideTabIndent + sideTileWidth
+	if tab.X < wantTabMin {
+		t.Fatalf("tab label at %v is not indented past its space at %v (want >= %v)", tab.X, space.X, wantTabMin)
+	}
+}
