@@ -19,7 +19,6 @@
     "alt-shift-j": "pane.swap:down",
     "alt-shift-k": "pane.swap:up",
     "alt-shift-l": "pane.swap:right",
-    "ctrl-+": "app.zoom_in",
     "ctrl--": "app.zoom_out",
     "ctrl-0": "app.zoom_reset",
     "ctrl-=": "app.zoom_in",
@@ -43,7 +42,6 @@
     "alt-down": "agent.next",
     "alt-up": "agent.prev",
     "ctrl-shift-/": "app.help",
-    "ctrl-shift-?": "app.help",
     "ctrl-shift-b": "layout.toggle:sidebar",
     "ctrl-shift-n": "space.new",
     "ctrl-shift-f": "terminal.find",
@@ -60,9 +58,9 @@
     "ctrl-shift-w": "tab.close",
     "ctrl-shift-x": "pane.close",
     "ctrl-shift-z": "pane.zoom",
-    "ctrl-shift-l": "layout.switch",
     "f2": "tab.rename",
-    "shift-f2": "space.rename"
+    "shift-f2": "space.rename",
+    "ctrl-shift-=": "app.zoom_in"
   },
   "terminal": {
     "ctrl-backspace": "send:\u0017",

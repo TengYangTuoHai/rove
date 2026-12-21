@@ -27,11 +27,11 @@ func (a *App) StartUpdates() {
 	}
 	go func() {
 		time.Sleep(updateStartDelay)
-		a.checkUpdates(true)
+		a.checkUpdates(false)
 		ticker := time.NewTicker(updateCheckInterval)
 		defer ticker.Stop()
 		for range ticker.C {
-			a.checkUpdates(true)
+			a.checkUpdates(false)
 		}
 	}()
 }
@@ -159,7 +159,7 @@ func (a *App) settingsUpdates(c *ui.Context) {
 			case status.Phase == updater.PhaseReady:
 				a.settingsButton(c, a.tr("Restart now"), true, false, a.restartForUpdate)
 			default:
-				a.settingsButton(c, a.tr("Check for updates"), false, false, func() { go a.checkUpdates(false) })
+				a.settingsButton(c, a.tr("Check for updates"), false, false, func() { go a.checkUpdates(true) })
 			}
 		})
 	})
@@ -187,7 +187,7 @@ func (a *App) settingsUpdates(c *ui.Context) {
 				a.settingsToggle(c, &a.settings.BackgroundCheck)
 				a.syncUpdatePrefs()
 				if !before && a.backgroundCheck.Load() {
-					go a.checkUpdates(true)
+					go a.checkUpdates(false)
 				}
 			})
 		})

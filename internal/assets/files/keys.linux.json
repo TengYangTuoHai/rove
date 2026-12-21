@@ -50,7 +50,6 @@
     "super-comma": "app.settings",
     "super-k": "app.help",
     "super-b": "layout.toggle:sidebar",
-    "super-shift-l": "layout.switch",
     "f2": "tab.rename",
     "shift-f2": "space.rename",
     "ctrl-shift-f": "terminal.find",

@@ -171,9 +171,10 @@ func defaultSettings() settingsState {
 	}
 }
 
-// pickerState is the go-to-space-or-tab list.
+// pickerState is the go-to-tab, space or agent list.
 type pickerState struct {
 	Query string
+	At    int
 }
 
 // isOverlay reports whether something covers the window's own content:
@@ -260,7 +261,7 @@ func (a *App) Run(action string) {
 		}
 		a.ToggleOverlay("settings")
 	case "app.check_updates":
-		go a.checkUpdates(false)
+		go a.checkUpdates(true)
 	case "app.help":
 		a.ToggleOverlay("help")
 	case "app.welcome":
@@ -400,6 +401,9 @@ func (a *App) OpenOverlay(name string) {
 		a.settings.SearchOpen = false
 		a.settings.Search = ""
 		a.settings.SearchAt = 0
+	}
+	if name == "picker" {
+		a.picker = pickerState{}
 	}
 	a.Repaint()
 }

@@ -67,6 +67,11 @@ func TestTerminalFindScrollback(t *testing.T) {
 	if !f.tt.HasText("1 of 4") || f.conns[0].typed() != "" {
 		t.Fatalf("find did not take keyboard: texts %q, typed %q", f.tt.Texts(), f.conns[0].typed())
 	}
+	prev, okPrev := f.tt.Find("Previous match (Shift+Enter)")
+	next, okNext := f.tt.Find("Next match (Enter)")
+	if !okPrev || !okNext || prev.Y != next.Y || prev.X >= next.X {
+		t.Fatalf("search buttons are out of order: previous %+v (%v), next %+v (%v)", prev, okPrev, next, okNext)
+	}
 	saveFindShot(t, f.tt, "-dark")
 	for _, mods := range []myui.Modifiers{0, 0, myui.Shift} {
 		f.tt.Key(mods, myui.KeyEnter)

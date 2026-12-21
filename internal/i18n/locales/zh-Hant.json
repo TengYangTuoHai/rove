@@ -135,7 +135,7 @@
   "expandSpace": "展開空間",
   "collapseSpace": "摺疊空間",
   "noSpacesYet": "尚無空間",
-  "pressNForANewSpaceOrUse": "按 ⌘N 新建空間，或使用側欄。",
+  "pressNForANewSpaceOrUse": "按 {arg1} 新建空間，或使用側欄。",
   "dAgents": "{arg1} 個代理",
   "dNeedsYou": "· {arg1} 個待處理",
   "connectingToHerdrCore": "正在連接 herdr-core…",
@@ -189,7 +189,6 @@
   "noChanges": "沒有更改。",
   "typeACommand": "輸入命令…",
   "goToATabSpaceOrAgent": "跳轉到標籤頁、空間或代理…",
-  "goToSpaceOrTab": "跳轉到空間或標籤頁…",
   "tab": "標籤頁",
   "pane": "窗格",
   "space": "空間",
@@ -210,7 +209,6 @@
   "swapPaneDown": "與下方窗格交換",
   "nextSpace": "下一個空間",
   "previousSpace": "上一個空間",
-  "nextLayout": "下一個佈局",
   "newTerminal": "新建終端",
   "findNextMatch": "查找下一個匹配項",
   "findPreviousMatch": "查找上一個匹配項",
@@ -329,5 +327,9 @@
   "installUpdatesAutomatically": "自動安裝更新",
   "checkForUpdatesInTheBackground": "在背景檢查更新",
   "stable": "穩定版",
-  "update": "更新"
+  "update": "更新",
+  "commandPalette": "命令面板",
+  "toggleSidebar": "切換側欄",
+  "switchToTabD": "切換到標籤頁 {arg1}",
+  "switchToSpaceD": "切換到空間 {arg1}"
 }

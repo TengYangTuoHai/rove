@@ -50,11 +50,14 @@ type Backend struct {
 	terminal map[string]*herdr.Terminal
 	paneOf   map[string]string // block -> the session that holds it
 	// detail is what the server reports about each block that the view does
-	// not carry: its title, folder and program status.
-	detail  map[string]blockDetail
-	agents  []*herdr.Agent
-	seen    map[string]bool
-	loadErr error
+	// not carry: its title, folder and program status. detailGen counts
+	// block events that may have changed it, so a poll knows to read it again.
+	detail     map[string]blockDetail
+	detailGen  uint64
+	detailSeen uint64
+	agents     []*herdr.Agent
+	seen       map[string]bool
+	loadErr    error
 
 	// attached is the session this connection follows. A connection acts on
 	// one session at a time, so moving to another reattaches.
@@ -175,6 +178,18 @@ func (b *Backend) onEvent(payload json.RawMessage) {
 	if !ok {
 		return
 	}
+	if ev.Type == "block_event" {
+		var block struct {
+			Name string `json:"name"`
+		}
+		if json.Unmarshal(ev.Payload, &block) == nil && detailEvent(block.Name) {
+			b.mu.Lock()
+			b.detailGen++
+			b.mu.Unlock()
+			go b.refreshAll(context.Background())
+		}
+		return
+	}
 	switch ev.Type {
 	case "session_view_changed", "block_created", "block_closed",
 		"window_created", "window_closed", "window_label_changed",
@@ -183,6 +198,17 @@ func (b *Backend) onEvent(payload json.RawMessage) {
 		"creator_changed":
 		go b.refreshAll(context.Background())
 	}
+}
+
+// detailEvent reports whether a block event can change what readDetail
+// reads: a block's title, folder, program, or reported status.
+func detailEvent(name string) bool {
+	switch name {
+	case "title_changed", "pwd_changed", "process_changed",
+		"program_status_changed", "program_status_removed", "progress_report":
+		return true
+	}
+	return false
 }
 
 // refreshAll reads the session list and every view, then rebuilds what the
@@ -217,14 +243,16 @@ func (b *Backend) refreshAll(ctx context.Context) {
 		views[s.ID] = view
 	}
 	// What each block says about itself comes from its own calls, so it is
-	// read only when the structure changed: a title or a status changes often
-	// and cheaply, and asking every block on every poll would be a call storm.
+	// read when the structure or a block event that changes it says so,
+	// rather than asking every block on every poll.
 	stamp := fingerprint(sessions, views)
 	b.mu.Lock()
 	changed := b.stamp != stamp
+	gen := b.detailGen
+	needDetail := changed || gen != b.detailSeen
 	b.mu.Unlock()
 	var detail map[string]blockDetail
-	if changed {
+	if needDetail {
 		blocks := map[string]string{}
 		for id, view := range views {
 			for _, w := range view.Windows {
@@ -243,6 +271,9 @@ func (b *Backend) refreshAll(ctx context.Context) {
 	b.views = views
 	if detail != nil {
 		b.detail = detail
+		if b.detailGen == gen {
+			b.detailSeen = gen
+		}
 	}
 	if b.active == "" && len(sessions) > 0 {
 		b.active = sessions[0].ID
@@ -252,7 +283,7 @@ func (b *Backend) refreshAll(ctx context.Context) {
 	b.loadErr = nil
 	after := b.stamp
 	b.mu.Unlock()
-	if before != after {
+	if before != after || detail != nil {
 		b.changed()
 	}
 }
@@ -290,14 +321,16 @@ func (b *Backend) reindexLocked() {
 		if view == nil {
 			continue
 		}
-		for _, w := range view.Windows {
+		for wi, w := range view.Windows {
 			for _, layer := range w.Layers {
 				for _, block := range layer.Blocks {
 					paneOf[block.ID] = s.ID
 					t := terminalOf(s, w, block, view, b.seen[block.ID], b.detail[block.ID])
 					terminals[block.ID] = t
-					if t.Status != nil || t.Title != "" {
-						agents = append(agents, agentOf(s, w, block, t))
+					if t.Status != nil && t.Word() != "" && t.Word() != "unknown" {
+						agent := agentOf(s, w, block, t)
+						agent.TabIndex = wi + 1
+						agents = append(agents, agent)
 					}
 				}
 			}
@@ -338,9 +371,13 @@ func terminalOf(s Session, w Window, block Block, view *View, seen bool, detail 
 		t.Cwd = pathOf(detail.Pwd)
 	}
 	if st := detail.Status; st != nil {
+		app := st.App
+		if app == "" {
+			app = st.EffectiveApp
+		}
 		t.Status = &herdr.Status{
 			State:    st.State,
-			App:      st.App,
+			App:      app,
 			Kind:     st.Kind,
 			Msg:      st.Msg,
 			Title:    st.Title,
@@ -409,7 +446,7 @@ func (b *Backend) Places() []*herdr.Space {
 func (b *Backend) spacesLocked() []*herdr.Space {
 	out := make([]*herdr.Space, 0, len(b.sessions))
 	for i, s := range b.sessions {
-		sp := &herdr.Space{ID: s.ID, Name: s.Label, Active: s.ID == b.active, Index: i}
+		sp := &herdr.Space{ID: s.ID, Name: s.Label, Active: s.ID == b.active, Index: i + 1}
 		view := b.views[s.ID]
 		if view == nil {
 			out = append(out, sp)
@@ -425,7 +462,7 @@ func (b *Backend) spacesLocked() []*herdr.Space {
 				name = shortID(w.ID)
 			}
 			sp.Tabs = append(sp.Tabs, &herdr.Tab{
-				ID: w.ID, Name: name, Active: w.ID == shown, Index: j, Root: treeOf(w),
+				ID: w.ID, Name: name, Active: w.ID == shown, Index: j + 1, Root: treeOf(w),
 			})
 		}
 		out = append(out, sp)
@@ -822,14 +859,28 @@ func (b *Backend) SetActive(spaceID string) {
 	b.changed()
 }
 
-// SelectSpace shows a space, by index or by ID.
+// SelectSpace shows a space, by 1-based index or by ID, as Herdr does.
 func (b *Backend) SelectSpace(index int, id string) {
 	b.mu.Lock()
 	switch {
 	case id != "":
+		found := false
+		for _, s := range b.sessions {
+			if s.ID == id {
+				found = true
+				break
+			}
+		}
+		if !found {
+			b.mu.Unlock()
+			return
+		}
 		b.active = id
-	case index >= 0 && index < len(b.sessions):
-		b.active = b.sessions[index].ID
+	case index > 0 && index <= len(b.sessions):
+		b.active = b.sessions[index-1].ID
+	default:
+		b.mu.Unlock()
+		return
 	}
 	target := b.active
 	b.mu.Unlock()
@@ -904,61 +955,110 @@ func (b *Backend) NextTab(delta int) {
 	b.call("session.focus_window", map[string]any{"session_id": session, "window_id": id})
 }
 
-// MoveSpace reorders the sessions.
+// MoveSpace reorders the sessions. index is the 1-based place the session
+// should take, as the window's sidebar drag gives it; the server takes the
+// session that will follow the moved one.
 func (b *Backend) MoveSpace(id string, index int) {
 	b.mu.Lock()
-	at := -1
-	for i, s := range b.sessions {
-		if s.ID == id {
-			at = i
-		}
-	}
-	if at < 0 || index < 0 || index >= len(b.sessions) {
+	order, before, ok := reorderSessions(b.sessions, id, index)
+	if !ok {
 		b.mu.Unlock()
 		return
 	}
-	moved := b.sessions[at]
-	rest := make([]Session, 0, len(b.sessions)-1)
-	rest = append(rest, b.sessions[:at]...)
-	rest = append(rest, b.sessions[at+1:]...)
-	out := make([]Session, 0, len(b.sessions))
-	out = append(out, rest[:index]...)
-	out = append(out, moved)
-	out = append(out, rest[index:]...)
-	b.sessions = out
+	b.sessions = order
 	b.mu.Unlock()
+	b.attachTo(id)
 	b.changed()
-	b.call("session.move", map[string]any{"session_id": id, "index": index})
+	params := map[string]any{"session_id": id}
+	if before != "" {
+		params["before_session_id"] = before
+	}
+	b.call("session.move", params)
+}
+
+// reorderSessions places id at the 1-based index and returns the new order
+// and the session that follows it, "" when it is last.
+func reorderSessions(sessions []Session, id string, index int) ([]Session, string, bool) {
+	from := -1
+	for i, s := range sessions {
+		if s.ID == id {
+			from = i
+			break
+		}
+	}
+	if from < 0 {
+		return sessions, "", false
+	}
+	rest := make([]Session, 0, len(sessions)-1)
+	rest = append(rest, sessions[:from]...)
+	rest = append(rest, sessions[from+1:]...)
+	at := min(max(index-1, 0), len(rest))
+	before := ""
+	if at < len(rest) {
+		before = rest[at].ID
+	}
+	out := make([]Session, 0, len(sessions))
+	out = append(out, rest[:at]...)
+	out = append(out, sessions[from])
+	out = append(out, rest[at:]...)
+	return out, before, true
 }
 
 // MoveTab reorders a session's windows, placing the tab before another.
+// index is the 1-based place in the window order.
 func (b *Backend) MoveTab(id string, index int) {
 	b.mu.Lock()
 	session, _ := b.windowOfLocked(id)
 	view := b.views[session]
 	var before string
 	if view != nil {
-		// Windows are in order, so the one to place this before is the one at
-		// the wanted index once this one is taken out.
-		var order []string
-		for _, w := range view.Windows {
-			if w.ID != id {
-				order = append(order, w.ID)
-			}
+		order, next, ok := reorderWindows(view.Windows, id, index)
+		if !ok {
+			b.mu.Unlock()
+			return
 		}
-		if index >= 0 && index < len(order) {
-			before = order[index]
-		}
+		view.Windows = order
+		before = next
 	}
 	b.mu.Unlock()
 	if session == "" {
 		return
 	}
+	b.attachTo(session)
+	b.changed()
 	params := map[string]any{"session_id": session, "window_id": id}
 	if before != "" {
 		params["before_window_id"] = before
 	}
 	b.call("session.move_window", params)
+}
+
+// reorderWindows places the window id at the 1-based index and returns the
+// new order and the window that follows it, "" when it is last.
+func reorderWindows(windows []Window, id string, index int) ([]Window, string, bool) {
+	from := -1
+	for i, w := range windows {
+		if w.ID == id {
+			from = i
+			break
+		}
+	}
+	if from < 0 {
+		return windows, "", false
+	}
+	rest := make([]Window, 0, len(windows)-1)
+	rest = append(rest, windows[:from]...)
+	rest = append(rest, windows[from+1:]...)
+	at := min(max(index-1, 0), len(rest))
+	before := ""
+	if at < len(rest) {
+		before = rest[at].ID
+	}
+	out := make([]Window, 0, len(windows))
+	out = append(out, rest[:at]...)
+	out = append(out, windows[from])
+	out = append(out, rest[at:]...)
+	return out, before, true
 }
 
 // MoveMachine reorders the machines, of which a Rex server has one.
@@ -1433,7 +1533,8 @@ func (b *Backend) Attach(addr string, cols, rows int, fg, bg, cursor ui.Color, c
 	if err != nil {
 		return nil, err
 	}
-	if cols > 0 && rows > 0 {
+	sized := cols > 0 && rows > 0
+	if sized {
 		_ = b.client.ResizePixels(ctx, session, addr, cols, rows, cellW, cellH)
 	}
 	t := &target{
@@ -1441,6 +1542,12 @@ func (b *Backend) Attach(addr string, cols, rows int, fg, bg, cursor ui.Color, c
 		backend: b, session: session, block: addr, done: make(chan struct{}),
 	}
 	go t.pump()
+	if sized {
+		// The attach's own resize already gave the server this grid; mark
+		// the stream drawable so the screen replacing the snapshot is asked
+		// for without waiting for a later resize that may never come.
+		t.sized()
+	}
 	resize := func(cols, rows, cellW, cellH int) error {
 		// The first resize is the view telling this stream the size it shows,
 		// which is when the screen can be drawn where it belongs.

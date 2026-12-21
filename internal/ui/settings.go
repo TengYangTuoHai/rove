@@ -3,13 +3,13 @@ package ui
 import (
 	"fmt"
 	"os"
-	"os/exec"
 	"strings"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/plugins/terminal"
 	"github.com/egoist/mygo/ui"
 
+	"rove/internal/core"
 	"rove/internal/herdr"
 	updater "rove/internal/update"
 )
@@ -313,7 +313,9 @@ func (a *App) settingsSearchField(c *ui.Context) {
 	field.Children(func() {
 		a.icon(c, "search", 14, t.Dim)
 		ui.Text(c, a.tr("Search settings")).FontSize(a.fontSize(12.5)).TextColor(t.Dim).Grow(1)
-		a.settingsKeycap(c, "⌘F")
+		if hint := prettyKeys(KeyFor("terminal.find")); hint != "" {
+			a.settingsKeycap(c, hint)
+		}
 	})
 	if field.Clicked() {
 		a.openSettingsSearch()
@@ -1049,13 +1051,14 @@ func (a *App) settingsTerminal(c *ui.Context) {
 	a.settingsTerminalPreview(c)
 }
 
-// corePath is the core binary the app would use, as a short path.
+// corePath is the core binary the app would use, as a short path: the
+// bundled core, or the installed hc or herdr-core.
 func corePath() string {
-	path, err := exec.LookPath("hc")
-	if err != nil {
+	path, err := core.FindBinary()
+	if err != nil || path == "" {
 		return "hc (not on PATH)"
 	}
-	if home, err := os.UserHomeDir(); err == nil && strings.HasPrefix(path, home) {
+	if home, err := os.UserHomeDir(); err == nil && home != "" && strings.HasPrefix(path, home) {
 		return "~" + strings.TrimPrefix(path, home)
 	}
 	return path

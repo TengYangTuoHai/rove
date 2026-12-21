@@ -127,11 +127,13 @@ func keyName(s string) (ui.Key, bool) {
 		return ui.KeyMinus, true
 	case "equal", "=":
 		return ui.KeyEqual, true
+	case "plus", "+":
+		return ui.KeyEqual, true
 	case "comma", ",":
 		return ui.KeyComma, true
 	case "period", ".":
 		return ui.KeyPeriod, true
-	case "slash", "/":
+	case "slash", "/", "?":
 		return ui.KeySlash, true
 	case "backslash", "\\":
 		return ui.KeyBackslash, true
@@ -196,6 +198,11 @@ func parseBinding(keys string) (ui.Modifiers, ui.Key, bool) {
 	}
 done:
 	k, ok := keyName(keys)
+	// "+" and "?" are the shifted forms of "=" and "/" on a US layout; the
+	// key map names the key that is pressed, with the Shift it needs.
+	if ok && (keys == "+" || keys == "?" || keys == "plus") {
+		mods |= ui.Shift
+	}
 	return mods, k, ok
 }
 

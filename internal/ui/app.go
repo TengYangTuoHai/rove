@@ -1760,7 +1760,7 @@ func (a *App) emptyWork(c *ui.Context) {
 		ui.Column(c).Gap(10).AlignItems(ui.Center).Children(func() {
 			a.logo(c, 40)
 			ui.Text(c, a.tr("No spaces yet")).FontSize(a.fontSize(15)).FontWeight(600).TextColor(t.Foreground)
-			ui.Text(c, a.tr("Press ⌘N for a new space, or use the sidebar.")).FontSize(a.fontSize(12.5)).TextColor(t.Dim)
+			ui.Text(c, a.tr("Press %s for a new space, or use the sidebar.", prettyKeys(KeyFor("space.new")))).FontSize(a.fontSize(12.5)).TextColor(t.Dim)
 		})
 	})
 }

@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
@@ -104,13 +105,46 @@ func changeKey(section, action, oldKey, newKey string) error {
 	return nil
 }
 
-func shortcutTitle(action string) string {
+// shortcutTitleParts names an action in English, with any arguments its
+// title takes. Parameterized actions such as tab.select:3 have titles of
+// their own instead of showing their internal id.
+func shortcutTitleParts(action string) (string, []any) {
 	for _, command := range paletteCommands {
 		if command.Action == action {
-			return command.Title
+			return command.Title, nil
 		}
 	}
-	return action
+	switch action {
+	case "app.palette":
+		return "Command palette", nil
+	}
+	if name, value, ok := strings.Cut(action, ":"); ok {
+		if n, err := strconv.Atoi(value); err == nil {
+			switch name {
+			case "tab.select":
+				return "Switch to tab %d", []any{n}
+			case "space.select":
+				return "Switch to space %d", []any{n}
+			}
+		}
+	}
+	return action, nil
+}
+
+// shortcutTitle is the English title, formatted with its arguments, for
+// sorting and searching.
+func shortcutTitle(action string) string {
+	title, args := shortcutTitleParts(action)
+	if len(args) == 0 {
+		return title
+	}
+	return fmt.Sprintf(title, args...)
+}
+
+// shortcutName is shortcutTitle in the window's language.
+func (a *App) shortcutName(action string) string {
+	title, args := shortcutTitleParts(action)
+	return a.tr(title, args...)
 }
 
 type shortcutAction struct{ section, action string }
@@ -131,7 +165,7 @@ func shortcutActions() []shortcutAction {
 	// The palette also has actions without a default key. Offer those so a
 	// shortcut can be added from settings, excluding terminal-owned keys.
 	for _, command := range paletteCommands {
-		if command.Action == "terminal.copy" || command.Action == "terminal.paste" || command.Action == "layout.switch" || strings.HasPrefix(command.Action, "app.theme:") {
+		if command.Action == "terminal.copy" || command.Action == "terminal.paste" || strings.HasPrefix(command.Action, "app.theme:") {
 			continue
 		}
 		if !seen[shortcutAction{"layout:main", command.Action}] {
@@ -205,7 +239,7 @@ func (a *App) finishKeyCapture(key string) {
 	s := &a.settings
 	if err := changeKey(s.KeySection, s.KeyAction, s.KeyOld, key); err != nil {
 		if conflict, ok := err.(keyConflict); ok {
-			s.KeyError = a.tr("Shortcut already in use") + ": " + a.tr(shortcutTitle(conflict.action))
+			s.KeyError = a.tr("Shortcut already in use") + ": " + a.shortcutName(conflict.action)
 		} else {
 			s.KeyError = err.Error()
 		}
@@ -226,7 +260,7 @@ func (a *App) settingsKeys(c *ui.Context) {
 	var actions []shortcutAction
 	query := strings.ToLower(strings.TrimSpace(a.settings.KeySearch))
 	for _, action := range shortcutActions() {
-		text := shortcutTitle(action.action) + " " + a.tr(shortcutTitle(action.action)) + " " + action.action
+		text := a.shortcutName(action.action) + " " + shortcutTitle(action.action) + " " + action.action
 		for _, binding := range Bindings() {
 			if binding.Section == action.section && binding.Action == action.action {
 				text += " " + binding.Keys + " " + prettyKeys(binding.Keys)
@@ -245,7 +279,7 @@ func (a *App) settingsKeys(c *ui.Context) {
 			if i > 0 {
 				a.settingsDivider(c)
 			}
-			title := a.tr(shortcutTitle(action.action))
+			title := a.shortcutName(action.action)
 			a.settingsRow(c, title, "", func() {
 				if a.settings.KeyAction == action.action && a.settings.KeySection == action.section {
 					capture := ui.Box(c.Key("capture")).Height(28).PaddingX(10).Radius(7).Border(1, a.T.Accent).Center().Focusable().AutoFocus()

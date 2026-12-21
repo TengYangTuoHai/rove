@@ -130,6 +130,9 @@ func (c *Client) Split(ctx context.Context, session, anchor, direction, side str
 		"direction":  direction,
 		"side":       side,
 		"layout":     layout,
+		// The window shows a split by focusing its new block; the server's
+		// default leaves focus on the old pane and keeps a zoom.
+		"focus": true,
 	}
 	if ratio > 0 {
 		params["ratio"] = ratio
@@ -284,14 +287,15 @@ func (c *Client) Screen(ctx context.Context, session, block string) (string, err
 // StatusRecord is one report a program made through the Program Status
 // Protocol: what it is doing, and what it said about it.
 type StatusRecord struct {
-	ID       string `json:"id"`
-	State    string `json:"state"` // idle, working, done, blocked or error
-	Kind     string `json:"kind"`  // permission, question or auth (blocked)
-	App      string `json:"app"`
-	Title    string `json:"title"`
-	Msg      string `json:"msg"`
-	Progress *int   `json:"progress"`
-	Updated  string `json:"updated_at"`
+	ID           string `json:"id"`
+	State        string `json:"state"` // idle, working, done, blocked or error
+	Kind         string `json:"kind"`  // permission, question or auth (blocked)
+	App          string `json:"app"`
+	EffectiveApp string `json:"effective_app"` // app, or the nearest parent's
+	Title        string `json:"title"`
+	Msg          string `json:"msg"`
+	Progress     *int   `json:"progress"`
+	Updated      string `json:"updated_at"`
 }
 
 // ProgramStatus reads what the program in a terminal says it is doing. The

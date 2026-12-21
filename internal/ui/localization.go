@@ -7,8 +7,8 @@ import (
 	"rove/internal/i18n"
 )
 
-var languageCodes = []string{"system", "en", "zh", "ja"}
-var languageNames = []string{"System", "English", "中文", "日本語"}
+var languageCodes = []string{"system", "en", "zh", "zh-Hant", "ja"}
+var languageNames = []string{"System", "English", "中文", "繁體中文", "日本語"}
 
 func validLanguage(code string) bool {
 	for _, supported := range languageCodes {

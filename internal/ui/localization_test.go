@@ -7,7 +7,9 @@ import (
 	"testing"
 
 	myui "github.com/egoist/mygo/ui"
+
 	"rove/internal/herdr"
+	"rove/internal/i18n"
 )
 
 func TestLanguagePreferencePersistence(t *testing.T) {
@@ -196,5 +198,69 @@ func TestLocalizedScreens(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+func TestShortcutHintFormatsInEveryLanguage(t *testing.T) {
+	for _, locale := range []string{"en", "zh", "zh-Hant", "ja"} {
+		got := i18n.New(locale).Text("Press %s for a new space, or use the sidebar.", "Super+N")
+		if !strings.Contains(got, "Super+N") || strings.Contains(got, "%!") {
+			t.Errorf("%s: formatted hint = %q", locale, got)
+		}
+	}
+}
+
+func TestTraditionalChineseCanBeChosen(t *testing.T) {
+	RegisterFonts()
+	a := NewApp(&herdr.Session{}, ThemeByName("graphite"))
+	a.setLanguage("en")
+	a.settingsPath = filepath.Join(t.TempDir(), "settings.json")
+	a.OpenOverlay("settings")
+	tt := myui.NewTester(a.View, 1280, 820)
+	tt.Frame()
+	if err := tt.Click("繁體中文"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if a.settings.Language != "zh-Hant" {
+		t.Fatalf("language = %q, want Traditional Chinese", a.settings.Language)
+	}
+	if !tt.HasText("設置") || !tt.HasText("語言") {
+		t.Fatal("Traditional Chinese settings did not render")
+	}
+	data, err := os.ReadFile(a.settingsPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := readSettings(data, defaultSettings()).Language; got != "zh-Hant" {
+		t.Fatalf("saved language = %q", got)
+	}
+}
+
+func TestEmptyWorkHintUsesTheCurrentShortcut(t *testing.T) {
+	RegisterFonts()
+	a := NewApp(&herdr.Session{}, ThemeByName("graphite"))
+	a.setLanguage("en")
+	tt := myui.NewTester(a.View, 1280, 820)
+	tt.Frame()
+	want := a.tr("Press %s for a new space, or use the sidebar.", prettyKeys(KeyFor("space.new")))
+	if !tt.HasText(want) {
+		t.Fatalf("empty state does not show %q: %v", want, tt.Texts())
+	}
+}
+
+func TestSettingsSearchHintMatchesFindShortcut(t *testing.T) {
+	RegisterFonts()
+	a := NewApp(&herdr.Session{}, ThemeByName("graphite"))
+	a.setLanguage("en")
+	a.OpenOverlay("settings")
+	tt := myui.NewTester(a.View, 1280, 820)
+	tt.Frame()
+	want := prettyKeys(KeyFor("terminal.find"))
+	if want == "" {
+		t.Fatal("no find shortcut is bound")
+	}
+	if !tt.HasText(want) {
+		t.Fatalf("settings search hint does not show the find key %q", want)
 	}
 }

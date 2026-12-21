@@ -1443,14 +1443,16 @@ func (msgs Messages) NoSpacesYet() string {
 	return Catalog.Format(msgs.locale, "noSpacesYet", nil)
 }
 
-// PressNForANewSpaceOrUse says "Press ⌘N for a new space, or use the sidebar."
+// PressNForANewSpaceOrUse says "Press {arg1} for a new space, or use the sidebar."
 // in the language the app shows.
-func PressNForANewSpaceOrUse() string { return In(i18n.Locale()).PressNForANewSpaceOrUse() }
+func PressNForANewSpaceOrUse(arg1 string) string {
+	return In(i18n.Locale()).PressNForANewSpaceOrUse(arg1)
+}
 
-// PressNForANewSpaceOrUse says "Press ⌘N for a new space, or use the sidebar."
+// PressNForANewSpaceOrUse says "Press {arg1} for a new space, or use the sidebar."
 // in the language of msgs.
-func (msgs Messages) PressNForANewSpaceOrUse() string {
-	return Catalog.Format(msgs.locale, "pressNForANewSpaceOrUse", nil)
+func (msgs Messages) PressNForANewSpaceOrUse(arg1 string) string {
+	return Catalog.Format(msgs.locale, "pressNForANewSpaceOrUse", map[string]any{"arg1": arg1})
 }
 
 // DAgents says "{arg1, plural, one {# agent} other {# agents}}"
@@ -1987,16 +1989,6 @@ func (msgs Messages) GoToATabSpaceOrAgent() string {
 	return Catalog.Format(msgs.locale, "goToATabSpaceOrAgent", nil)
 }
 
-// GoToSpaceOrTab says "Go to space or tab…"
-// in the language the app shows.
-func GoToSpaceOrTab() string { return In(i18n.Locale()).GoToSpaceOrTab() }
-
-// GoToSpaceOrTab says "Go to space or tab…"
-// in the language of msgs.
-func (msgs Messages) GoToSpaceOrTab() string {
-	return Catalog.Format(msgs.locale, "goToSpaceOrTab", nil)
-}
-
 // Tab says "Tab"
 // in the language the app shows.
 func Tab() string { return In(i18n.Locale()).Tab() }
@@ -2195,16 +2187,6 @@ func PreviousSpace() string { return In(i18n.Locale()).PreviousSpace() }
 // in the language of msgs.
 func (msgs Messages) PreviousSpace() string {
 	return Catalog.Format(msgs.locale, "previousSpace", nil)
-}
-
-// NextLayout says "Next layout"
-// in the language the app shows.
-func NextLayout() string { return In(i18n.Locale()).NextLayout() }
-
-// NextLayout says "Next layout"
-// in the language of msgs.
-func (msgs Messages) NextLayout() string {
-	return Catalog.Format(msgs.locale, "nextLayout", nil)
 }
 
 // NewTerminal says "New terminal"
@@ -3435,4 +3417,44 @@ func Update() string { return In(i18n.Locale()).Update() }
 // in the language of msgs.
 func (msgs Messages) Update() string {
 	return Catalog.Format(msgs.locale, "update", nil)
+}
+
+// CommandPalette says "Command palette"
+// in the language the app shows.
+func CommandPalette() string { return In(i18n.Locale()).CommandPalette() }
+
+// CommandPalette says "Command palette"
+// in the language of msgs.
+func (msgs Messages) CommandPalette() string {
+	return Catalog.Format(msgs.locale, "commandPalette", nil)
+}
+
+// ToggleSidebar says "Toggle sidebar"
+// in the language the app shows.
+func ToggleSidebar() string { return In(i18n.Locale()).ToggleSidebar() }
+
+// ToggleSidebar says "Toggle sidebar"
+// in the language of msgs.
+func (msgs Messages) ToggleSidebar() string {
+	return Catalog.Format(msgs.locale, "toggleSidebar", nil)
+}
+
+// SwitchToTabD says "Switch to tab {arg1}"
+// in the language the app shows.
+func SwitchToTabD(arg1 string) string { return In(i18n.Locale()).SwitchToTabD(arg1) }
+
+// SwitchToTabD says "Switch to tab {arg1}"
+// in the language of msgs.
+func (msgs Messages) SwitchToTabD(arg1 string) string {
+	return Catalog.Format(msgs.locale, "switchToTabD", map[string]any{"arg1": arg1})
+}
+
+// SwitchToSpaceD says "Switch to space {arg1}"
+// in the language the app shows.
+func SwitchToSpaceD(arg1 string) string { return In(i18n.Locale()).SwitchToSpaceD(arg1) }
+
+// SwitchToSpaceD says "Switch to space {arg1}"
+// in the language of msgs.
+func (msgs Messages) SwitchToSpaceD(arg1 string) string {
+	return Catalog.Format(msgs.locale, "switchToSpaceD", map[string]any{"arg1": arg1})
 }

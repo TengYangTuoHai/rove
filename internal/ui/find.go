@@ -123,8 +123,8 @@ func (a *App) findBar(c *ui.Context, key string, term *terminal.Terminal) {
 			count = a.tr("No matches")
 		}
 		ui.Text(c, count).FontSize(a.fontSize(11)).TextColor(t.Dim).SingleLine().Shrink(0)
-		a.findButton(c, "↑", a.tr("Next match (Enter)"), term.SearchNext)
-		a.findButton(c, "↓", a.tr("Previous match (Shift+Enter)"), term.SearchPrevious)
+		a.findButton(c, "↑", a.tr("Previous match (Shift+Enter)"), term.SearchPrevious)
+		a.findButton(c, "↓", a.tr("Next match (Enter)"), term.SearchNext)
 		a.findButton(c, "✕", a.tr("Close terminal search (Escape)"), a.closeFind)
 	})
 	if bar.Shortcut(0, ui.KeyEscape) {

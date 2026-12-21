@@ -1,7 +1,6 @@
 package ui
 
 import (
-	"sort"
 	"strings"
 	"time"
 
@@ -75,22 +74,7 @@ func (a *App) loadRemoteDir(key, on, dir string) {
 			errText = "cannot read this folder"
 		}
 	} else {
-		for _, line := range strings.Split(res.Stdout, "\n") {
-			if line == "" {
-				continue
-			}
-			kind, name, ok := strings.Cut(line, "\t")
-			if !ok || name == "" {
-				continue
-			}
-			entries = append(entries, fsEntry{Name: name, Dir: kind == "d"})
-		}
-		sort.SliceStable(entries, func(i, j int) bool {
-			if entries[i].Dir != entries[j].Dir {
-				return entries[i].Dir
-			}
-			return strings.ToLower(entries[i].Name) < strings.ToLower(entries[j].Name)
-		})
+		entries = parseRemoteEntries(res.Stdout)
 	}
 	a.fsMu.Lock()
 	if a.remote == nil {
@@ -99,6 +83,24 @@ func (a *App) loadRemoteDir(key, on, dir string) {
 	a.remote[key] = &remoteDir{Entries: entries, Err: errText, At: time.Now()}
 	a.fsMu.Unlock()
 	a.Repaint()
+}
+
+// parseRemoteEntries reads the listing script's "d" or "f" and name lines,
+// hiding the same dotfiles and sorting the same way as a local listing.
+func parseRemoteEntries(out string) []fsEntry {
+	var entries []fsEntry
+	for _, line := range strings.Split(out, "\n") {
+		if line == "" {
+			continue
+		}
+		kind, name, ok := strings.Cut(line, "\t")
+		if !ok || name == "" || !visibleFileName(name) {
+			continue
+		}
+		entries = append(entries, fsEntry{Name: name, Dir: kind == "d"})
+	}
+	sortFSEntries(entries)
+	return entries
 }
 
 // readRemoteFile reads up to 400 kB of a file on a machine, for the preview.

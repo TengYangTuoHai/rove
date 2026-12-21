@@ -3,6 +3,9 @@ package ui
 import (
 	"image/png"
 	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
 	"testing"
 
 	"github.com/egoist/mygo"
@@ -217,5 +220,25 @@ func TestSettingsNavRowsKeepTheirGap(t *testing.T) {
 	}
 	if got := terminal.Y - look.Y; got != 36 {
 		t.Errorf("the rows are %v apart, want 36: 34 px rows with the 2 px gap", got)
+	}
+}
+
+func TestCorePathFindsInstalledCore(t *testing.T) {
+	dir := t.TempDir()
+	name := "herdr-core"
+	if runtime.GOOS == "windows" {
+		name += ".exe"
+	}
+	path := filepath.Join(dir, name)
+	if err := os.WriteFile(path, []byte("core"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir)
+	want := path
+	if home, err := os.UserHomeDir(); err == nil && home != "" && strings.HasPrefix(path, home) {
+		want = "~" + strings.TrimPrefix(path, home)
+	}
+	if got := corePath(); got != want {
+		t.Fatalf("corePath() = %q, want %q", got, want)
 	}
 }

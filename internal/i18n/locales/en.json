@@ -170,7 +170,7 @@
   "expandSpace": "Expand space",
   "collapseSpace": "Collapse space",
   "noSpacesYet": "No spaces yet",
-  "pressNForANewSpaceOrUse": "Press ⌘N for a new space, or use the sidebar.",
+  "pressNForANewSpaceOrUse": "Press {arg1} for a new space, or use the sidebar.",
   "dAgents": "{arg1, plural, one {# agent} other {# agents}}",
   "@dAgents": {
     "placeholders": {
@@ -265,7 +265,6 @@
   "noChanges": "No changes.",
   "typeACommand": "Type a command…",
   "goToATabSpaceOrAgent": "Go to a tab, space or agent…",
-  "goToSpaceOrTab": "Go to space or tab…",
   "tab": "Tab",
   "pane": "Pane",
   "space": "Space",
@@ -286,7 +285,6 @@
   "swapPaneDown": "Swap pane down",
   "nextSpace": "Next space",
   "previousSpace": "Previous space",
-  "nextLayout": "Next layout",
   "newTerminal": "New terminal",
   "findNextMatch": "Find next match",
   "findPreviousMatch": "Find previous match",
@@ -541,5 +539,9 @@
   "installUpdatesAutomatically": "Install updates automatically",
   "checkForUpdatesInTheBackground": "Check for updates in the background",
   "stable": "Stable",
-  "update": "Update"
+  "update": "Update",
+  "commandPalette": "Command palette",
+  "toggleSidebar": "Toggle sidebar",
+  "switchToTabD": "Switch to tab {arg1}",
+  "switchToSpaceD": "Switch to space {arg1}"
 }

@@ -9,6 +9,10 @@ import (
 	"strings"
 )
 
+// FindBinary returns the core executable this build would run: the bundled
+// core first, then hc or herdr-core on PATH and in the usual install places.
+func FindBinary() (string, error) { return findHC() }
+
 // findHC prefers the core shipped with this app, independent of the working
 // directory and the desktop launcher's PATH. Explicit Connect paths bypass it.
 func findHC() (string, error) {

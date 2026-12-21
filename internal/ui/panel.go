@@ -226,6 +226,7 @@ func (a *App) openFile(root, on, rel string) {
 	var err error
 	if on != "" {
 		lines := a.readRemoteFile(on, filepath.Join(root, rel))
+		a.files.Err = ""
 		a.files.File = rel
 		a.files.Content = lines
 		return
@@ -233,10 +234,13 @@ func (a *App) openFile(root, on, rel string) {
 	data, err = os.ReadFile(filepath.Join(root, rel))
 	if err != nil {
 		a.files.Err = err.Error()
+		a.files.File = rel
+		a.files.Content = []string{err.Error()}
 		return
 	}
+	a.files.Err = ""
 	if len(data) > 400_000 {
-		data = append(data[:400_000], []byte("\n… (file truncated)")...)
+		data = append(data[:400_000], []byte("\n"+a.tr("… (file truncated)"))...)
 	}
 	text := string(data)
 	if strings.ContainsRune(text, 0) {

@@ -135,7 +135,7 @@
   "expandSpace": "スペースを展開",
   "collapseSpace": "スペースを折りたたむ",
   "noSpacesYet": "スペースはまだありません",
-  "pressNForANewSpaceOrUse": "⌘N またはサイドバーからスペースを作成できます。",
+  "pressNForANewSpaceOrUse": "{arg1} またはサイドバーからスペースを作成できます。",
   "dAgents": "{arg1} エージェント",
   "dNeedsYou": "· {arg1} 件の対応が必要",
   "connectingToHerdrCore": "herdr-core に接続中…",
@@ -189,7 +189,6 @@
   "noChanges": "変更はありません。",
   "typeACommand": "コマンドを入力…",
   "goToATabSpaceOrAgent": "タブ、スペース、エージェントに移動…",
-  "goToSpaceOrTab": "スペースまたはタブに移動…",
   "tab": "タブ",
   "pane": "ペイン",
   "space": "スペース",
@@ -210,7 +209,6 @@
   "swapPaneDown": "下のペインと入れ替え",
   "nextSpace": "次のスペース",
   "previousSpace": "前のスペース",
-  "nextLayout": "次のレイアウト",
   "newTerminal": "新規ターミナル",
   "findNextMatch": "次の一致を検索",
   "findPreviousMatch": "前の一致を検索",
@@ -329,5 +327,9 @@
   "installUpdatesAutomatically": "アップデートを自動的にインストール",
   "checkForUpdatesInTheBackground": "バックグラウンドでアップデートを確認",
   "stable": "安定版",
-  "update": "アップデート"
+  "update": "アップデート",
+  "commandPalette": "コマンドパレット",
+  "toggleSidebar": "サイドバーを切り替え",
+  "switchToTabD": "タブ {arg1} に切り替え",
+  "switchToSpaceD": "スペース {arg1} に切り替え"
 }

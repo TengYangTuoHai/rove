@@ -22,7 +22,7 @@ type paletteCommand struct {
 // paletteCommands are the commands the palette offers, as Rove names them.
 var paletteCommands = append([]paletteCommand{
 	{"New tab", "Tab", "tab.new", "tab agent new task"},
-	{"Go to space or tab…", "Tab", "mod.open:picker", "switch jump find"},
+	{"Go to a tab, space or agent…", "Tab", "mod.open:picker", "switch jump find"},
 	{"Rename tab", "Tab", "tab.rename", "tab"},
 	{"Close tab", "Tab", "tab.close", "tab kill"},
 	{"Next tab", "Tab", "tab.next", "tab"},
@@ -44,7 +44,7 @@ var paletteCommands = append([]paletteCommand{
 	{"Close space", "Space", "space.close", "workspace kill"},
 	{"Next space", "Space", "space.next", "workspace"},
 	{"Previous space", "Space", "space.prev", "workspace"},
-	{"Next layout", "Layout", "layout.switch", "look switch"},
+	{"Toggle sidebar", "Layout", "layout.toggle:sidebar", "sidebar show hide"},
 	{"New terminal", "Terminal", "terminal.open", "shell"},
 	{"Find in terminal", "Terminal", "terminal.find", "search output scrollback"},
 	{"Find next match", "Terminal", "terminal.find_next", "search output older"},
@@ -383,7 +383,7 @@ func (a *App) helpOverlay(c *ui.Context) {
 						continue
 					}
 					ui.Row(c).Height(28).FillWidth().AlignItems(ui.Center).Children(func() {
-						ui.Text(c, b.Action).FontSize(a.fontSize(12)).TextColor(t.Muted).Grow(1)
+						ui.Text(c, a.shortcutName(b.Action)).FontSize(a.fontSize(12)).TextColor(t.Muted).Grow(1)
 						a.keyChips(c, b.Keys)
 					})
 				}
@@ -392,7 +392,117 @@ func (a *App) helpOverlay(c *ui.Context) {
 	})
 }
 
-// pickerOverlay goes to a space or tab.
+// pickerEntry is one result of the go-to picker: a space, a tab or an agent.
+type pickerEntry struct {
+	kind    string // "space", "tab" or "agent"
+	spaceID string
+	tabID   string
+	paneID  string
+	label   string
+	sub     string
+	icon    string
+	program herdr.ProgramInfo
+}
+
+// pickerEntries lists the spaces, tabs and agents matching the query, in
+// that order. A tab matches by its own name or its space's name; an agent by
+// its title, space, tab or program.
+func (a *App) pickerEntries() []pickerEntry {
+	query := strings.ToLower(strings.TrimSpace(a.picker.Query))
+	match := func(values ...string) bool {
+		if query == "" {
+			return true
+		}
+		for _, value := range values {
+			if strings.Contains(strings.ToLower(value), query) {
+				return true
+			}
+		}
+		return false
+	}
+	var out []pickerEntry
+	for _, sp := range a.S.Places() {
+		name := a.S.SpaceName(sp)
+		if match(name) {
+			out = append(out, pickerEntry{kind: "space", spaceID: sp.ID, label: name, icon: "folder"})
+		}
+		for _, tab := range sp.Tabs {
+			label := herdr.TabName(tab, tab.Index)
+			if match(label, tab.Name, name) {
+				out = append(out, pickerEntry{kind: "tab", spaceID: sp.ID, tabID: tab.ID, label: label, sub: name, icon: "terminal"})
+			}
+		}
+	}
+	for _, ag := range a.S.Agents() {
+		label := ag.Title
+		if label == "" {
+			label = ag.SpaceName
+		}
+		if label == "" {
+			label = ag.Address
+		}
+		sub := ag.SpaceName
+		if ag.TabName != "" {
+			if sub != "" {
+				sub += " · " + ag.TabName
+			} else {
+				sub = ag.TabName
+			}
+		}
+		if match(label, ag.Title, ag.SpaceName, ag.TabName, ag.Program.Name) {
+			out = append(out, pickerEntry{
+				kind: "agent", spaceID: ag.Space, tabID: ag.Tab, paneID: ag.Pane,
+				label: label, sub: sub, program: ag.Program,
+			})
+		}
+	}
+	return out
+}
+
+// pickerMove moves the picker's selection within its current results.
+func (a *App) pickerMove(delta int) {
+	n := len(a.pickerEntries())
+	if n == 0 {
+		a.picker.At = 0
+		return
+	}
+	at := a.picker.At + delta
+	if at < 0 {
+		at = 0
+	}
+	if at >= n {
+		at = n - 1
+	}
+	a.picker.At = at
+}
+
+// choosePicker shows the tab, space or agent the chosen row names.
+func (a *App) choosePicker(i int) {
+	entries := a.pickerEntries()
+	if i < 0 || i >= len(entries) {
+		return
+	}
+	e := entries[i]
+	switch e.kind {
+	case "space":
+		a.S.SelectSpace(0, e.spaceID)
+	case "tab":
+		a.S.SelectTab(e.tabID)
+	case "agent":
+		if e.spaceID != "" {
+			a.S.SelectSpace(0, e.spaceID)
+		}
+		if e.tabID != "" {
+			a.S.SelectTab(e.tabID)
+		}
+		if e.paneID != "" {
+			a.S.FocusPane(e.paneID)
+		}
+	}
+	a.CloseOverlay()
+}
+
+// pickerOverlay goes to a space, tab or agent.
 func (a *App) pickerOverlay(c *ui.Context) {
 	t := a.T
 	width, height := float32(560), float32(480)
@@ -403,41 +513,61 @@ func (a *App) pickerOverlay(c *ui.Context) {
 			a.icon(c, "search", 15, t.Dim)
 			input := ui.TextInputBase(c, &a.picker.Query).Grow(1).FontSize(a.fontSize(12.8)).TextColor(t.Foreground).
 				Placeholder(a.tr("Go to a tab, space or agent…")).AutoFocus()
+			input.HandleInput(func(ev ui.InputEvent) bool {
+				if ev.Kind != ui.InputKeyDown {
+					return false
+				}
+				switch ev.Key {
+				case ui.KeyDown:
+					a.pickerMove(1)
+					a.Repaint()
+					return true
+				case ui.KeyUp:
+					a.pickerMove(-1)
+					a.Repaint()
+					return true
+				}
+				return false
+			})
+			if input.Changed() {
+				a.picker.At = 0
+			}
 			if input.Submitted() {
-				a.CloseOverlay()
+				a.choosePicker(a.picker.At)
 			}
 		})
+		entries := a.pickerEntries()
+		if a.picker.At >= len(entries) {
+			a.picker.At = max(0, len(entries)-1)
+		}
 		ui.Scroll(c).Grow(1).Children(func() {
 			ui.Column(c).FillWidth().Gap(1).Children(func() {
-				for _, sp := range a.S.Places() {
-					name := a.S.SpaceName(sp)
-					if a.picker.Query != "" && !strings.Contains(strings.ToLower(name), strings.ToLower(a.picker.Query)) {
-						continue
+				if len(entries) == 0 {
+					ui.Text(c, a.tr("Nothing matches %q.", a.picker.Query)).FontSize(a.fontSize(12.5)).TextColor(t.Dim).Padding(8)
+					return
+				}
+				for i, e := range entries {
+					row := ui.Row(c).Height(30).FillWidth().PaddingX(8).Gap(8).Radius(7).AlignItems(ui.Center)
+					if i == a.picker.At {
+						row.Background(t.Selected)
+						row.ScrollIntoView()
+					} else if row.Hovered() {
+						row.Background(t.Hover)
 					}
-					head := ui.Row(c).Height(28).FillWidth().PaddingX(8).AlignItems(ui.Center)
-					head.Children(func() {
-						ui.Text(c, name).FontSize(a.fontSize(11.5)).FontWeight(600).TextColor(t.Dim)
+					row.Cursor(ui.CursorPointer)
+					row.Children(func() {
+						if e.kind == "agent" && e.program.Name != "" {
+							a.programTile(c, e.program, sideTileWidth, sideTileHeight)
+						} else {
+							a.icon(c, e.icon, 14, t.Muted)
+						}
+						ui.Text(c, e.label).FontSize(a.fontSize(13)).TextColor(t.Foreground).Grow(1).MinWidth(0).SingleLine()
+						if e.sub != "" {
+							ui.Text(c, e.sub).FontSize(a.fontSize(11.5)).TextColor(t.Dim).Shrink(0).MaxWidth(180).Ellipsis("…")
+						}
 					})
-					if head.Clicked() {
-						a.S.SelectSpace(0, sp.ID)
-						a.CloseOverlay()
-					}
-					for _, tab := range sp.Tabs {
-						row := ui.Row(c).Height(30).FillWidth().PaddingX(8).Gap(8).Radius(7).AlignItems(ui.Center)
-						if tab.Active {
-							row.Background(t.Selected)
-						} else if row.Hovered() {
-							row.Background(t.Hover)
-						}
-						row.Cursor(ui.CursorPointer)
-						row.Children(func() {
-							a.icon(c, "terminal", 14, t.Muted)
-							ui.Text(c, herdr.TabName(tab, tab.Index)).FontSize(a.fontSize(13)).TextColor(t.Foreground).Grow(1)
-						})
-						if row.Clicked() {
-							a.S.SelectTab(tab.ID)
-							a.CloseOverlay()
-						}
+					if row.Clicked() {
+						a.choosePicker(i)
 					}
 				}
 			})
