@@ -93,6 +93,62 @@ func TestHeadersLeaveRoomForNativeWindowControls(t *testing.T) {
 	}
 }
 
+// With the sidebar hidden, the button that brings it back stays visible clear
+// of the native window controls, and the pane card does not run under them.
+func TestCollapsedSidebarKeepsToggleAndCardsClearOfNativeControls(t *testing.T) {
+	RegisterFonts()
+	s := fullscreenSession(t)
+	s.SelectTab("full")
+	app := NewApp(s, ThemeByName("graphite"))
+	app.setLanguage("en")
+	for _, p := range s.Panes("full") {
+		app.starting[p.Pane+"|"+p.Terminal] = true
+	}
+	for _, tc := range []struct {
+		name string
+		bar  myui.TitleBar
+	}{
+		{"mac", myui.TitleBar{Height: 44, Left: 66, Bottom: 28}},
+		{"linux-left", myui.TitleBar{Height: 48, Left: 120, Bottom: 48}},
+		{"linux-both", myui.TitleBar{Height: 54, Left: 40, Right: 80, Bottom: 54}},
+		{"windows-right", myui.TitleBar{Height: 42, Right: 138, Bottom: 42}},
+		{"fullscreen-or-no-buttons", myui.TitleBar{}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app.SidebarOpen, app.sidebarShown = false, 0
+			tt := myui.NewTester(app.View, 1000, 600)
+			tt.SetTitleBar(tc.bar)
+			tt.Frame()
+			show, ok := tt.Find("Show sidebar")
+			if !ok || show.W <= 0 || show.H <= 0 {
+				t.Fatalf("collapsed sidebar has no visible Show sidebar button: %q", tt.Texts())
+			}
+			clear := func(label string, r myui.Rect) {
+				t.Helper()
+				if r.Y < tc.bar.Height && (r.X < tc.bar.Left || r.X+r.W > 1000-tc.bar.Right) {
+					t.Errorf("%s at %+v overlaps native controls (left %v, right %v, height %v)",
+						label, r, tc.bar.Left, tc.bar.Right, tc.bar.Height)
+				}
+			}
+			clear("Show sidebar", show)
+			for _, label := range []string{"shell", "Files", "Changes"} {
+				r, ok := tt.Find(label)
+				if !ok {
+					t.Errorf("%s is not drawn: %q", label, tt.Texts())
+					continue
+				}
+				clear(label, r)
+			}
+			if err := tt.Click("Show sidebar"); err != nil {
+				t.Fatal(err)
+			}
+			if !app.SidebarOpen {
+				t.Fatal("clicking Show sidebar did not open the sidebar")
+			}
+		})
+	}
+}
+
 // A desktop theme can request a taller sidebar brand than Rove's usual row.
 func TestNativeTitleBarHeightKeepsContentBelowControls(t *testing.T) {
 	app := NewApp(&herdr.Session{}, ThemeByName("graphite"))

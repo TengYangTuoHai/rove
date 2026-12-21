@@ -97,9 +97,13 @@ func TestPaneDividerSavesOnlyAfterReleaseWithoutBlockingFrames(t *testing.T) {
 					t.Fatalf("%s blocked on a core document write", name)
 				}
 			}
-			x, y := float32(500), float32(300)
+			// The collapsed sidebar's Show sidebar button sits in the work row
+			// before the cards, taking its square and the gap beside it.
+			leftEdge := paneInset + 26 + paneGap
+			area := float32(1000 - leftEdge - paneInset)
+			x, y := leftEdge+area/2, float32(300)
 			dx, dy := float32(40), float32(0)
-			extent := float32(1000 - 2*paneInset - paneGap)
+			extent := area - paneGap
 			if tc.axis == "column" {
 				y, dx, dy = 300, 0, 40
 				extent = 600 - 2*paneInset - paneGap

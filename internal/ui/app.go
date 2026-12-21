@@ -38,6 +38,9 @@ const (
 	paneInset  float32 = 10
 	paneRadius float32 = 12
 	paneBorder float32 = 1
+	// chromeBarHeight is the shortest row the window controls take above the
+	// work area.
+	chromeBarHeight float32 = 42
 	// sidebarDuration is how long the sidebar takes to open or close, and
 	// panelDuration how long the side panel slides open or shut.
 	sidebarDuration = 200 * time.Millisecond
@@ -423,9 +426,9 @@ func (a *App) logo(c *ui.Context, size float32) {
 
 // iconButton is a small square button of the chrome; tip names it for the
 // pointer and for assistive technology.
-func (a *App) iconButton(c *ui.Context, name string, size float32, tip string, onClick func()) {
+func (a *App) iconButton(c *ui.Context, name string, size float32, tip string, onClick func()) ui.Element {
 	t := a.T
-	b := ui.Box(c).Size(size, size).Radius(6).Center().Label(tip).Tooltip(tip)
+	b := ui.Box(c).Size(size, size).Shrink(0).Radius(6).Center().Label(tip).Tooltip(tip)
 	if b.Hovered() {
 		b.Background(t.Hover)
 	}
@@ -440,6 +443,7 @@ func (a *App) iconButton(c *ui.Context, name string, size float32, tip string, o
 		}
 		a.icon(c, name, size-11, color)
 	})
+	return b
 }
 
 // icon draws one of the app's SVGs.
@@ -785,12 +789,51 @@ func (a *App) footerRow(c *ui.Context, icon, label string, dim bool, action func
 
 // work lets the panes float in the right side of the window, as cards over
 // the chrome the sidebar sits on. An open panel slides in beside them, outside
-// the floating cards.
+// the floating cards. While native window controls overlay the work area, a
+// chrome row clears them above the cards; with the sidebar hidden that row
+// also holds the button that brings it back.
 func (a *App) work(c *ui.Context) {
-	ui.Row(c).Grow(1).FillHeight().Background(a.T.Chrome).
-		Padding(paneInset).Children(func() {
-		ui.Box(c).Grow(1).FillHeight().Children(func() { a.paneArea(c) })
-		a.panelDock(c)
+	t := a.T
+	bar := c.TitleBar()
+	controls := bar.Height > 0 && (bar.Left > a.sidebarShown || bar.Right > 0)
+	content := func() {
+		ui.Row(c).Grow(1).FillHeight().Background(t.Chrome).
+			Padding(paneInset).Children(func() {
+			if !a.SidebarOpen && !controls {
+				a.iconButton(c, "sidebar", 26, a.tr("Show sidebar"), a.toggleSidebar).
+					AlignSelf(ui.Start).MarginRight(paneGap)
+			}
+			ui.Box(c).Grow(1).FillHeight().Children(func() { a.paneArea(c) })
+			a.panelDock(c)
+		})
+	}
+	if !controls {
+		content()
+		return
+	}
+	ui.Column(c).Grow(1).FillHeight().Children(func() {
+		a.workChrome(c, bar)
+		content()
+	})
+}
+
+// workChrome is the row above the cards when native window controls overlay
+// the work area. It drags the window, leaves the controls their room, and
+// shows the sidebar toggle while the sidebar is hidden.
+func (a *App) workChrome(c *ui.Context, bar ui.TitleBar) {
+	t := a.T
+	height := max(chromeBarHeight, bar.Height)
+	left := max(paneInset, bar.Left+paneInset)
+	right := max(paneInset, bar.Right+paneInset)
+	row := ui.Row(c).Height(height).FillWidth().Background(t.Chrome).
+		Padding(0, right, 0, left).AlignItems(ui.Center).DragWindow()
+	if isMac() && row.WindowDoubleClicked() && a.Win != nil {
+		a.titleBarDoubleClicked()
+	}
+	row.Children(func() {
+		if !a.SidebarOpen {
+			a.iconButton(c, "sidebar", 26, a.tr("Show sidebar"), a.toggleSidebar)
+		}
 	})
 }
 
@@ -840,7 +883,7 @@ func (a *App) tabsBar(c *ui.Context) {
 	// Native controls overlay either edge on Linux and the right on Windows.
 	// Only reserve the part of the left controls that reaches this row.
 	left = max(left, bar.Left-start+10)
-	ui.Column(c).Height(max(float32(42), bar.Height+1)).FillWidth().Children(func() {
+	ui.Column(c).Height(max(chromeBarHeight, bar.Height+1)).FillWidth().Children(func() {
 		row := ui.Row(c).Grow(1).FillWidth().Background(t.Chrome).Padding(0, bar.Right+10, 0, left).Gap(3).AlignItems(ui.Center).DragWindow()
 		if isMac() && row.WindowDoubleClicked() && a.Win != nil {
 			a.titleBarDoubleClicked()
