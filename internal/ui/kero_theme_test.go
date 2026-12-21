@@ -255,7 +255,7 @@ func TestSavedThemeKeepsMainWindowClickable(t *testing.T) {
 			tt := myui.NewTester(app.View, 1280, 900)
 			tt.Frame()
 			// The separately drawn divider still worked in the frozen UI.
-			listHeight := app.H - 46 - sidebarFooterHeight - 1
+			listHeight := app.H - 46 - 1
 			start := 46 + listHeight*app.splitRatio
 			before := app.splitRatio
 			tt.Press(120, start)

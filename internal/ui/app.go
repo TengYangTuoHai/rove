@@ -26,8 +26,6 @@ const (
 	// the sidebar opens again at the width it was closed at.
 	sidebarMinWidth float32 = 160
 	sidebarMaxWidth float32 = 480
-	// sidebarFooterHeight is the height of the sidebar's footer.
-	sidebarFooterHeight float32 = 41
 	// paneGap is the room between two panes, where their divider sits;
 	// paneMinWidth and paneMinHeight are the smallest a pane is dragged to.
 	paneGap       float32 = 8
@@ -283,7 +281,7 @@ func (a *App) sidebar(c *ui.Context) {
 	t := a.T
 	// listHeight is what the spaces and agents lists share, the divider aside.
 	headerHeight, _, _, _ := a.brandLayout(c)
-	listHeight := a.H - headerHeight - sidebarFooterHeight - 1
+	listHeight := a.H - headerHeight - 1
 	if listHeight < 90 {
 		listHeight = 90
 	}
@@ -319,7 +317,6 @@ func (a *App) sidebar(c *ui.Context) {
 		ui.Box(c).Height(spacesHeight).FillWidth().Children(func() { a.spaces(c) })
 		ui.Box(c).Height(1).FillWidth().Background(t.Border)
 		ui.Box(c).Grow(1).FillWidth().Children(func() { a.agents(c) })
-		a.footer(c)
 	})
 	if a.SidebarOpen && width > 0 && !a.agentsCollapsed {
 		a.splitHandle(c, spacesHeight, listHeight)
@@ -402,6 +399,7 @@ func (a *App) brand(c *ui.Context) {
 			a.logo(c, 20)
 			ui.Text(c, "Rove").FontSize(a.fontSize(13.5)).FontWeight(600).TextColor(t.Foreground)
 		})
+		a.iconButton(c, "settings", 26, a.tr("Settings"), func() { a.OpenOverlay("settings") })
 		a.iconButton(c, "search", 26, a.tr("Search"), func() { a.OpenOverlay("picker") })
 		a.iconButton(c, "sidebar", 26, a.tr("Hide sidebar"), a.toggleSidebar)
 	})
@@ -755,37 +753,6 @@ func (a *App) toggleSidebar() {
 	a.Repaint()
 }
 
-// footer is Settings.
-func (a *App) footer(c *ui.Context) {
-	t := a.T
-	ui.Column(c).Height(sidebarFooterHeight).FillWidth().Background(t.Chrome).Children(func() {
-		ui.Box(c).Height(1).FillWidth().Background(t.Border)
-		ui.Column(c).Grow(1).FillWidth().Padding(4, 8, 8, 8).Children(func() {
-			a.footerRow(c, "settings", a.tr("Settings"), false, func() { a.OpenOverlay("settings") })
-		})
-	})
-}
-
-func (a *App) footerRow(c *ui.Context, icon, label string, dim bool, action func()) {
-	t := a.T
-	row := ui.Row(c).Height(28).FillWidth().PaddingX(8).Gap(9).Radius(8).AlignItems(ui.Center)
-	color := t.Muted
-	if dim {
-		color = t.Dim
-	}
-	if row.Hovered() {
-		row.Background(t.Hover)
-		color = t.Foreground
-	}
-	row.Cursor(ui.CursorPointer)
-	row.Children(func() {
-		a.icon(c, icon, 14, color)
-		ui.Text(c, label).FontSize(a.fontSize(13)).TextColor(color)
-	})
-	if row.Clicked() {
-		action()
-	}
-}
 
 // work lets the panes float in the right side of the window, as cards over
 // the chrome the sidebar sits on. An open panel slides in beside them, outside
