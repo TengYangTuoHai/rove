@@ -753,7 +753,6 @@ func (a *App) toggleSidebar() {
 	a.Repaint()
 }
 
-
 // work lets the panes float in the right side of the window, as cards over
 // the chrome the sidebar sits on. An open panel slides in beside them, outside
 // the floating cards. While native window controls overlay the work area, a
