@@ -1,16 +1,26 @@
 package ui
 
 import (
+	"bytes"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/egoist/mygo/ui"
 
 	"rove/internal/gitcmd"
 	"rove/internal/herdr"
+)
+
+const (
+	// previewMaxBytes and previewMaxLines bound a file preview, so opening a
+	// large file or log never reads more than a small slice into memory.
+	previewMaxBytes = 400_000
+	previewMaxLines = 4000
 )
 
 // filesPanel is the Files panel's state: the folder it shows, the folders
@@ -21,17 +31,22 @@ type filesPanel struct {
 	File    string
 	Content []string
 	Err     string
+	Loading bool
 	Loaded  time.Time
 }
 
 // changesPanel is the Changes panel's state: git's status and an open diff.
 type changesPanel struct {
-	Root   string
-	On     string
-	Files  []changeFile
-	Open   string
-	Lines  []string
-	Loaded time.Time
+	Root         string
+	On           string
+	Files        []changeFile
+	Open         string
+	Lines        []string
+	Loaded       time.Time
+	Loading      bool // git status/numstat is being read
+	LoadingDiff  bool // the open file's diff is being read
+	Committing   bool
+	ClearMessage bool // a commit finished; the box clears on the UI thread
 }
 
 type changeFile struct {
@@ -110,9 +125,13 @@ func (a *App) panelHeader(c *ui.Context, title, detail string, extra func()) {
 func (a *App) filesPanelView(c *ui.Context) {
 	t := a.T
 	root := a.panelRoot()
+	a.fsMu.Lock()
 	if a.files.Root != root {
+		a.filesToken++
 		a.files = filesPanel{Root: root, Open: map[string]bool{}}
 	}
+	file, content, loading := a.files.File, append([]string(nil), a.files.Content...), a.files.Loading
+	a.fsMu.Unlock()
 	if root == "" {
 		ui.Column(c).Fill().Background(t.Background).Radius(10).Border(1, t.Border).Clip().Children(func() {
 			a.panelHeader(c, a.tr("Files"), "", nil)
@@ -122,22 +141,24 @@ func (a *App) filesPanelView(c *ui.Context) {
 	}
 	ui.Column(c).Fill().Background(t.Background).Radius(10).Border(1, t.Border).Clip().Children(func() {
 		detail := root
-		if a.files.File != "" {
-			detail = a.files.File
+		if file != "" {
+			detail = file
 		}
 		a.panelHeader(c, a.tr("Files"), detail, func() {
-			if a.files.File != "" {
+			if file != "" {
 				back := ui.Text(c, "←").FontSize(a.fontSize(14)).TextColor(t.Muted)
 				if back.Clicked() {
-					a.files.File = ""
-					a.files.Content = nil
+					a.closeFilePreview()
 				}
 			}
 		})
-		if a.files.File != "" {
+		if file != "" {
 			ui.ScrollBoth(c).Grow(1).Padding(12).Children(func() {
 				ui.Column(c).Children(func() {
-					for _, line := range a.files.Content {
+					if loading {
+						content = []string{a.tr("Loading…")}
+					}
+					for _, line := range content {
 						ui.Text(c, line).Font("monospace").FontSize(a.fontSize(11.5)).TextColor(t.Foreground).NoWrap()
 					}
 				})
@@ -150,6 +171,17 @@ func (a *App) filesPanelView(c *ui.Context) {
 			})
 		})
 	})
+}
+
+// closeFilePreview clears the shown file and ignores any read still in flight.
+func (a *App) closeFilePreview() {
+	a.fsMu.Lock()
+	a.filesToken++
+	a.files.File = ""
+	a.files.Content = nil
+	a.files.Err = ""
+	a.files.Loading = false
+	a.fsMu.Unlock()
 }
 
 // fileRows draws one folder's rows, and the open ones under them. on is the
@@ -220,54 +252,129 @@ func (a *App) fileRows(c *ui.Context, root, on, prefix string, depth int) {
 	}
 }
 
-// openFile reads a file for the preview, here or on its machine.
+// openFile starts reading a file for the preview, here or on its machine.
+// The read happens off the UI thread; a newer selection supersedes it.
 func (a *App) openFile(root, on, rel string) {
-	var data []byte
-	var err error
-	if on != "" {
-		lines := a.readRemoteFile(on, filepath.Join(root, rel))
-		a.files.Err = ""
-		a.files.File = rel
-		a.files.Content = lines
-		return
-	}
-	data, err = os.ReadFile(filepath.Join(root, rel))
-	if err != nil {
-		a.files.Err = err.Error()
-		a.files.File = rel
-		a.files.Content = []string{err.Error()}
-		return
-	}
-	a.files.Err = ""
-	if len(data) > 400_000 {
-		data = append(data[:400_000], []byte("\n"+a.tr("… (file truncated)"))...)
-	}
-	text := string(data)
-	if strings.ContainsRune(text, 0) {
-		a.files.File = rel
-		a.files.Content = []string{a.tr("Binary file · no text preview")}
-		return
-	}
+	path := filepath.Join(root, rel)
+	a.fsMu.Lock()
+	a.filesToken++
+	token := a.filesToken
 	a.files.File = rel
-	a.files.Content = strings.Split(text, "\n")
+	a.files.Content = nil
+	a.files.Err = ""
+	a.files.Loading = true
+	a.fsMu.Unlock()
+	a.Repaint()
+	go func() {
+		var lines []string
+		var errText string
+		if on != "" {
+			lines, errText = a.readRemoteFile(on, path)
+		} else {
+			lines, errText = readLocalPreview(path, a.tr)
+		}
+		a.fsMu.Lock()
+		if a.filesToken != token {
+			a.fsMu.Unlock()
+			return
+		}
+		a.files.Loading = false
+		if errText != "" {
+			a.files.Err = errText
+			a.files.Content = []string{errText}
+		} else {
+			a.files.Content = lines
+		}
+		a.fsMu.Unlock()
+		a.Repaint()
+	}()
+}
+
+// readLocalPreview reads a bounded slice of a local file and turns it into
+// preview lines. It never loads more than previewMaxBytes+1 bytes, so a huge
+// file or a device is not read into memory just to show its start.
+func readLocalPreview(path string, tr func(string, ...any) string) (lines []string, errText string) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err.Error()
+	}
+	defer f.Close()
+	data, err := io.ReadAll(io.LimitReader(f, previewMaxBytes+1))
+	if err != nil {
+		return nil, err.Error()
+	}
+	truncated := len(data) > previewMaxBytes
+	if truncated {
+		data = data[:previewMaxBytes]
+	}
+	if bytes.IndexByte(data, 0) >= 0 {
+		return []string{tr("Binary file · no text preview")}, ""
+	}
+	if truncated {
+		data = trimPartialRune(data)
+	}
+	return previewLines(string(data), truncated, tr), ""
+}
+
+// trimPartialRune drops an incomplete UTF-8 sequence at the end of a cut
+// slice, so the last character does not turn into a replacement glyph.
+func trimPartialRune(data []byte) []byte {
+	for i := len(data) - 1; i >= 0 && i >= len(data)-utf8.UTFMax; i-- {
+		if utf8.RuneStart(data[i]) {
+			if !utf8.FullRune(data[i:]) {
+				return data[:i]
+			}
+			break
+		}
+	}
+	return data
+}
+
+// previewLines bounds and labels a preview's text.
+func previewLines(text string, truncated bool, tr func(string, ...any) string) []string {
+	lines := strings.Split(strings.TrimRight(text, "\n"), "\n")
+	if len(lines) > previewMaxLines {
+		lines = lines[:previewMaxLines]
+		truncated = true
+	}
+	if truncated {
+		lines = append(append([]string(nil), lines...), tr("… (file truncated)"))
+	}
+	return lines
 }
 
 // changesPanelView is git's status, the open diff, and the commit box.
 func (a *App) changesPanelView(c *ui.Context) {
 	t := a.T
 	root := a.panelRoot()
-	if a.changes.Root != root || time.Since(a.changes.Loaded) > 3*time.Second {
-		a.refreshChanges(a.panelMachine(), root)
+	on := a.panelMachine()
+	a.fsMu.Lock()
+	if a.changes.ClearMessage {
+		a.commitMessage = ""
+		a.changes.ClearMessage = false
+	}
+	if a.changes.Root != root || a.changes.On != on {
+		a.changesToken++
+		a.diffToken++
+		a.changes = changesPanel{Root: root, On: on}
+	}
+	st := a.changes
+	st.Files = append([]changeFile(nil), a.changes.Files...)
+	st.Lines = append([]string(nil), a.changes.Lines...)
+	a.fsMu.Unlock()
+	if !st.Loading && (st.Loaded.IsZero() || time.Since(st.Loaded) > 3*time.Second) {
+		a.refreshChanges(on, root)
+		st.Loading = true
 	}
 	ui.Column(c).Fill().Background(t.Background).Radius(10).Border(1, t.Border).Clip().Children(func() {
 		add, del := 0, 0
-		for _, f := range a.changes.Files {
+		for _, f := range st.Files {
 			add += f.Add
 			del += f.Del
 		}
 		a.panelHeader(c, a.tr("Changes"), "", func() {
 			ui.Box(c).PaddingX(5).Radius(4).Border(1, t.Border).Children(func() {
-				ui.Text(c, a.tr("%d files", len(a.changes.Files))).FontSize(a.fontSize(10)).TextColor(t.Muted)
+				ui.Text(c, a.tr("%d files", len(st.Files))).FontSize(a.fontSize(10)).TextColor(t.Muted)
 			})
 			ui.Spacer(c)
 			if add > 0 {
@@ -277,17 +384,21 @@ func (a *App) changesPanelView(c *ui.Context) {
 				ui.Text(c, "−"+itoa(del)).FontSize(a.fontSize(11)).TextColor(t.Ansi[1])
 			}
 		})
-		if len(a.changes.Files) == 0 {
+		if len(st.Files) == 0 {
 			ui.Box(c).Padding(8).Children(func() {
-				ui.Text(c, a.tr("No uncommitted changes")).FontSize(a.fontSize(13)).TextColor(t.Dim)
+				text := a.tr("No uncommitted changes")
+				if st.Loading {
+					text = a.tr("Loading…")
+				}
+				ui.Text(c, text).FontSize(a.fontSize(13)).TextColor(t.Dim)
 			})
 		}
-		ui.Column(c).Height(float32(minInt(200, maxInt(44, len(a.changes.Files)*28+12)))).FillWidth().Children(func() {
+		ui.Column(c).Height(float32(minInt(200, maxInt(44, len(st.Files)*28+12)))).FillWidth().Children(func() {
 			ui.Scroll(c).Grow(1).Padding(6).Children(func() {
 				ui.Column(c).FillWidth().Children(func() {
-					for _, f := range a.changes.Files {
+					for _, f := range st.Files {
 						row := ui.Row(c).Height(28).FillWidth().PaddingX(8).Gap(8).Radius(7).AlignItems(ui.Center)
-						if a.changes.Open == f.Path {
+						if st.Open == f.Path {
 							row.Background(t.Selected)
 						} else if row.Hovered() {
 							row.Background(t.Hover)
@@ -317,12 +428,10 @@ func (a *App) changesPanelView(c *ui.Context) {
 							}
 						})
 						if row.Clicked() {
-							if a.changes.Open == f.Path {
-								a.changes.Open = ""
-								a.changes.Lines = nil
+							if st.Open == f.Path {
+								a.closeChangeDiff()
 							} else {
-								a.changes.Open = f.Path
-								a.changes.Lines = a.diffLines(root, a.panelMachine(), f.Path)
+								a.openChangeDiff(on, root, f.Path)
 							}
 						}
 					}
@@ -332,7 +441,11 @@ func (a *App) changesPanelView(c *ui.Context) {
 		ui.Box(c).Height(1).FillWidth().Background(t.Border)
 		ui.ScrollBoth(c).Grow(1).Font("monospace").Children(func() {
 			ui.Column(c).Padding(6).Children(func() {
-				for _, line := range a.changes.Lines {
+				lines := st.Lines
+				if st.LoadingDiff {
+					lines = []string{a.tr("Loading…")}
+				}
+				for _, line := range lines {
 					row := ui.Row(c).Height(20).FillWidth().Gap(10)
 					switch {
 					case strings.HasPrefix(line, "+"):
@@ -353,10 +466,10 @@ func (a *App) changesPanelView(c *ui.Context) {
 			box.Children(func() {
 				input := ui.TextInputBase(c, &a.commitMessage).FontSize(a.fontSize(12)).TextColor(t.Foreground).Placeholder(a.tr("Commit message…"))
 				if input.Submitted() {
-					a.commit(a.panelMachine(), root)
+					a.commit(on, root)
 				}
 			})
-			enabled := strings.TrimSpace(a.commitMessage) != "" && len(a.changes.Files) > 0
+			enabled := strings.TrimSpace(a.commitMessage) != "" && len(st.Files) > 0 && !st.Committing
 			btn := ui.Row(c).Height(32).PaddingX(14).Radius(8).AlignItems(ui.Center)
 			if enabled {
 				btn.Background(t.Solid)
@@ -368,10 +481,14 @@ func (a *App) changesPanelView(c *ui.Context) {
 				if enabled {
 					color = t.SolidForeground
 				}
-				ui.Text(c, a.tr("Commit")).FontSize(a.fontSize(12)).TextColor(color)
+				text := a.tr("Commit")
+				if st.Committing {
+					text = a.tr("Committing…")
+				}
+				ui.Text(c, text).FontSize(a.fontSize(12)).TextColor(color)
 			})
 			if enabled && btn.Clicked() {
-				a.commit(a.panelMachine(), root)
+				a.commit(on, root)
 			}
 		})
 	})
@@ -394,36 +511,147 @@ func (a *App) gitText(on, root string, args ...string) (string, error) {
 	return res.Stdout, nil
 }
 
-// refreshChanges reads git's status in the folder.
+// refreshChanges reads git's status and numstat off the UI thread. One status
+// call and one diff --numstat call replace a diff call per file.
 func (a *App) refreshChanges(on, root string) {
-	a.changes.Root = root
-	a.changes.On = on
-	a.changes.Loaded = time.Now()
-	out, err := a.gitText(on, root, "status", "--porcelain")
-	if err != nil {
-		a.changes.Files = nil
+	a.fsMu.Lock()
+	if a.changes.Loading && a.changes.Root == root && a.changes.On == on {
+		a.fsMu.Unlock()
 		return
 	}
+	if a.changes.Root != root || a.changes.On != on {
+		a.changesToken++
+		a.diffToken++
+		a.changes = changesPanel{Root: root, On: on}
+	}
+	token := a.changesToken
+	a.changes.Loading = true
+	a.changes.Loaded = time.Now()
+	a.fsMu.Unlock()
+	a.Repaint()
+	go func() {
+		files, err := a.readChanges(on, root)
+		a.fsMu.Lock()
+		if a.changesToken != token || a.changes.Root != root || a.changes.On != on {
+			a.fsMu.Unlock()
+			return
+		}
+		a.changes.Loading = false
+		a.changes.Loaded = time.Now()
+		if err != nil {
+			a.changes.Files = nil
+			a.changes.Open = ""
+			a.changes.Lines = nil
+			a.changes.LoadingDiff = false
+		} else {
+			a.changes.Files = files
+			if a.changes.Open != "" && !hasChange(files, a.changes.Open) {
+				a.changes.Open = ""
+				a.changes.Lines = nil
+				a.changes.LoadingDiff = false
+			}
+		}
+		a.fsMu.Unlock()
+		a.Repaint()
+	}()
+}
+
+// readChanges runs git status and git diff --numstat for a folder.
+func (a *App) readChanges(on, root string) ([]changeFile, error) {
+	statusOut, err := a.gitText(on, root, "status", "--porcelain=v1", "-z")
+	if err != nil {
+		return nil, err
+	}
+	// A repository with no commits has no HEAD to diff against; its status
+	// still lists the files, with zero line counts.
+	diffOut, _ := a.gitText(on, root, "diff", "--numstat", "-z", "HEAD")
+	return parseChanges(statusOut, diffOut), nil
+}
+
+// parseChanges joins git status --porcelain=v1 -z with git diff --numstat -z.
+// NUL separators keep paths with spaces and non-ASCII names intact, and -z
+// gives renamed paths in the order the parser expects.
+func parseChanges(statusOut, numstatOut string) []changeFile {
+	stats := parseNumstat(numstatOut)
+	fields := strings.Split(statusOut, "\x00")
 	var files []changeFile
-	for _, line := range strings.Split(strings.TrimRight(out, "\n"), "\n") {
-		if len(line) < 4 {
+	for i := 0; i < len(fields); i++ {
+		entry := fields[i]
+		if len(entry) < 4 {
 			continue
 		}
-		status := strings.TrimSpace(line[:2])
-		if status == "" {
-			status = "M"
+		x, y := entry[0], entry[1]
+		code := statusCode(x, y)
+		path := entry[3:]
+		if x == 'R' || x == 'C' || y == 'R' || y == 'C' {
+			// With -z a rename/copy is followed by its original path.
+			if i+1 < len(fields) {
+				i++
+			}
 		}
-		path := strings.TrimSpace(line[3:])
-		if i := strings.Index(path, " -> "); i >= 0 {
-			path = path[i+4:]
+		if path == "" {
+			continue
 		}
-		files = append(files, changeFile{Status: status[:1], Path: path, Add: a.numstat(on, root, path, true), Del: a.numstat(on, root, path, false)})
+		counts := stats[path]
+		files = append(files, changeFile{Status: code, Path: path, Add: counts[0], Del: counts[1]})
 	}
-	a.changes.Files = files
-	if a.changes.Open != "" && !hasChange(files, a.changes.Open) {
-		a.changes.Open = ""
-		a.changes.Lines = nil
+	return files
+}
+
+// statusCode picks the letter the Changes list shows for a porcelain status.
+func statusCode(x, y byte) string {
+	if x == '?' && y == '?' {
+		return "?"
 	}
+	for _, c := range []byte{x, y} {
+		if c != ' ' {
+			return string(c)
+		}
+	}
+	return "M"
+}
+
+// parseNumstat reads git diff --numstat -z into additions and deletions by
+// new path.
+func parseNumstat(out string) map[string][2]int {
+	stats := map[string][2]int{}
+	fields := strings.Split(out, "\x00")
+	for i := 0; i < len(fields); i++ {
+		rec := fields[i]
+		if rec == "" {
+			continue
+		}
+		parts := strings.SplitN(rec, "\t", 3)
+		if len(parts) != 3 {
+			continue
+		}
+		path := parts[2]
+		if path == "" {
+			// A rename leaves the path empty and follows with old then new.
+			if i+2 >= len(fields) {
+				continue
+			}
+			path = fields[i+2]
+			i += 2
+		}
+		if path == "" {
+			continue
+		}
+		stats[path] = [2]int{countField(parts[0]), countField(parts[1])}
+	}
+	return stats
+}
+
+// countField reads one numstat count, treating "-" (binary) as zero.
+func countField(s string) int {
+	n := 0
+	for _, r := range s {
+		if r < '0' || r > '9' {
+			return 0
+		}
+		n = n*10 + int(r-'0')
+	}
+	return n
 }
 
 func hasChange(files []changeFile, path string) bool {
@@ -435,35 +663,49 @@ func hasChange(files []changeFile, path string) bool {
 	return false
 }
 
-// numstat counts the lines a file adds or deletes.
-func (a *App) numstat(on, root, path string, added bool) int {
-	out, err := a.gitText(on, root, "diff", "HEAD", "--numstat", "--", path)
-	if err != nil {
-		return 0
+// openChangeDiff reads one file's diff off the UI thread.
+func (a *App) openChangeDiff(on, root, path string) {
+	a.fsMu.Lock()
+	if a.changes.Root != root || a.changes.On != on {
+		a.fsMu.Unlock()
+		return
 	}
-	fields := strings.Fields(out)
-	if len(fields) < 2 {
-		return 0
-	}
-	n := 0
-	idx := 0
-	if !added {
-		idx = 1
-	}
-	for _, r := range fields[idx] {
-		if r < '0' || r > '9' {
-			return 0
+	a.diffToken++
+	token := a.diffToken
+	a.changes.Open = path
+	a.changes.Lines = nil
+	a.changes.LoadingDiff = true
+	a.fsMu.Unlock()
+	a.Repaint()
+	go func() {
+		out, err := a.gitText(on, root, "diff", "HEAD", "--no-ext-diff", "--no-textconv", "--no-color", "--", path)
+		lines := parseDiffLines(out, err, a.tr)
+		a.fsMu.Lock()
+		if a.diffToken != token || a.changes.Open != path || a.changes.Root != root || a.changes.On != on {
+			a.fsMu.Unlock()
+			return
 		}
-		n = n*10 + int(r-'0')
-	}
-	return n
+		a.changes.Lines = lines
+		a.changes.LoadingDiff = false
+		a.fsMu.Unlock()
+		a.Repaint()
+	}()
 }
 
-// diffLines shows a file's diff as git wrote it.
-func (a *App) diffLines(root, on, path string) []string {
-	out, err := a.gitText(on, root, "diff", "HEAD", "--no-ext-diff", "--no-textconv", "--no-color", "--", path)
+// closeChangeDiff clears the shown diff and ignores a read in flight.
+func (a *App) closeChangeDiff() {
+	a.fsMu.Lock()
+	a.diffToken++
+	a.changes.Open = ""
+	a.changes.Lines = nil
+	a.changes.LoadingDiff = false
+	a.fsMu.Unlock()
+}
+
+// parseDiffLines keeps the hunks of a unified diff, without its file header.
+func parseDiffLines(out string, err error, tr func(string, ...any) string) []string {
 	if err != nil || out == "" {
-		return []string{a.tr("No text diff available")}
+		return []string{tr("No text diff available")}
 	}
 	lines := strings.Split(strings.TrimRight(out, "\n"), "\n")
 	for i := 0; i < len(lines); i++ {
@@ -474,23 +716,48 @@ func (a *App) diffLines(root, on, path string) []string {
 	return lines
 }
 
-// commit stages everything and commits with the message.
+// commit stages everything and commits with the message, off the UI thread.
 func (a *App) commit(on, root string) {
 	msg := strings.TrimSpace(a.commitMessage)
 	if msg == "" {
 		return
 	}
-	if _, err := a.gitText(on, root, "add", "-A"); err != nil {
-		a.toast(a.tr("Commit failed"), err.Error(), "error")
+	a.fsMu.Lock()
+	if a.changes.Committing {
+		a.fsMu.Unlock()
 		return
 	}
-	if _, err := a.gitText(on, root, "commit", "-m", msg); err != nil {
-		a.toast(a.tr("Commit failed"), err.Error(), "error")
-		return
-	}
-	a.commitMessage = ""
-	a.changes.Loaded = time.Time{}
+	a.changes.Committing = true
+	token := a.changesToken
+	a.fsMu.Unlock()
 	a.Repaint()
+	go func() {
+		fail := func(err error) {
+			a.fsMu.Lock()
+			if a.changesToken == token {
+				a.changes.Committing = false
+			}
+			a.fsMu.Unlock()
+			a.toast(a.tr("Commit failed"), err.Error(), "error")
+			a.Repaint()
+		}
+		if _, err := a.gitText(on, root, "add", "-A"); err != nil {
+			fail(err)
+			return
+		}
+		if _, err := a.gitText(on, root, "commit", "-m", msg); err != nil {
+			fail(err)
+			return
+		}
+		a.fsMu.Lock()
+		if a.changesToken == token && a.changes.Root == root && a.changes.On == on {
+			a.changes.Committing = false
+			a.changes.ClearMessage = true
+			a.changes.Loaded = time.Time{}
+		}
+		a.fsMu.Unlock()
+		a.Repaint()
+	}()
 }
 
 // panelWidth is the side panel's width.

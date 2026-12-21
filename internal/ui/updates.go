@@ -154,7 +154,7 @@ func (a *App) settingsUpdates(c *ui.Context) {
 			switch {
 			case !enabled, status.Busy():
 				// The check or install in flight updates this row.
-			case status.Phase == updater.PhaseAvailable:
+			case status.Phase == updater.PhaseAvailable || status.InstallFailed():
 				a.settingsButton(c, a.tr("Install update"), true, false, func() { go a.installUpdate() })
 			case status.Phase == updater.PhaseReady:
 				a.settingsButton(c, a.tr("Restart now"), true, false, a.restartForUpdate)
@@ -193,7 +193,7 @@ func (a *App) settingsUpdates(c *ui.Context) {
 		})
 	})
 
-	if status.Notes != "" && status.HasUpdate() {
+	if status.Notes != "" && (status.HasUpdate() || status.InstallFailed()) {
 		a.settingsCard(c, func() {
 			ui.Column(c).FillWidth().Padding(14, 16).Gap(6).Children(func() {
 				ui.Text(c, a.tr("Release notes")).FontSize(a.fontSize(12.5)).FontWeight(600).TextColor(t.Foreground)
@@ -229,6 +229,9 @@ func (a *App) updateStatusLabel(status updater.Status, enabled bool) string {
 	case updater.PhaseReady:
 		return a.tr("Ready to restart")
 	case updater.PhaseFailed:
+		if status.InstallFailed() {
+			return a.tr("Install failed")
+		}
 		return a.tr("Check failed")
 	default:
 		return a.tr("Not checked yet")
@@ -252,6 +255,9 @@ func (a *App) updateStatusAbout(status updater.Status, enabled bool) string {
 	case updater.PhaseReady:
 		return a.tr("Rove %s is installed. Restart to finish.", status.Version)
 	case updater.PhaseFailed:
+		if status.InstallFailed() {
+			return status.Err
+		}
 		if updater.IsNotPublished(errors.New(status.Err)) {
 			return a.tr("No release is published on this channel yet.")
 		}

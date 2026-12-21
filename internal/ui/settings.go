@@ -1029,11 +1029,12 @@ func (a *App) settingsTerminal(c *ui.Context) {
 	})
 
 	a.settingsCard(c, func() {
-		a.settingsRow(c, "herdr-core", a.tr("The background program that runs your terminals and agents."), func() {
+		server, detail := a.serverInfo()
+		a.settingsRow(c, server, a.tr("The background program that runs your terminals and agents."), func() {
 			pill := ui.Box(c).Height(28).PaddingX(8).Radius(7).Border(1, t.Border).
 				Background(Alpha(t.Foreground, 0.045)).Center()
 			pill.Children(func() {
-				ui.Text(c, a.tr(corePath())).Font(TerminalFont).FontSize(a.fontSize(11)).TextColor(t.Muted).
+				ui.Text(c, detail).Font(TerminalFont).FontSize(a.fontSize(11)).TextColor(t.Muted).
 					Width(230).Ellipsis("…")
 			})
 			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
@@ -1041,14 +1042,41 @@ func (a *App) settingsTerminal(c *ui.Context) {
 				text := a.tr("Not running")
 				if a.S != nil {
 					color, text = t.Ansi[2], a.tr("Connected")
+					if err := a.S.LoadError(); err != nil {
+						color, text = t.Blocked, err.Error()
+					}
 				}
 				ui.Box(c).Size(6, 6).Radius(3).Background(color)
-				ui.Text(c, text).FontSize(a.fontSize(11.5)).TextColor(t.Muted)
+				ui.Text(c, text).FontSize(a.fontSize(11.5)).TextColor(t.Muted).MaxWidth(260).Ellipsis("…")
 			})
 		})
 	})
 
 	a.settingsTerminalPreview(c)
+}
+
+// serverInfo names the program running the terminals and where it was found.
+// Backends that can name themselves (Rex) do; the default is herdr-core and
+// the core binary this app resolves.
+func (a *App) serverInfo() (name, detail string) {
+	if named, ok := a.S.(ServerNamer); ok {
+		name, detail = named.ServerName()
+		if name != "" {
+			return name, shortHome(detail)
+		}
+	}
+	return "herdr-core", corePath()
+}
+
+// shortHome writes a path under the home folder with a leading ~.
+func shortHome(path string) string {
+	if path == "" {
+		return ""
+	}
+	if home, err := os.UserHomeDir(); err == nil && home != "" && strings.HasPrefix(path, home) {
+		return "~" + strings.TrimPrefix(path, home)
+	}
+	return path
 }
 
 // corePath is the core binary the app would use, as a short path: the
@@ -1058,10 +1086,7 @@ func corePath() string {
 	if err != nil || path == "" {
 		return "hc (not on PATH)"
 	}
-	if home, err := os.UserHomeDir(); err == nil && home != "" && strings.HasPrefix(path, home) {
-		return "~" + strings.TrimPrefix(path, home)
-	}
-	return path
+	return shortHome(path)
 }
 
 // settingsSlider is a horizontal value control.

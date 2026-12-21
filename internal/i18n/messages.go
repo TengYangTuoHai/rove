@@ -334,4 +334,9 @@ var messageIDs = map[string]string{
 	"Check for updates in the background": "checkForUpdatesInTheBackground",
 	"Stable":                              "stable",
 	"Update":                              "update",
+	"Undo close":                          "undoClose",
+	"Cannot undo the close":               "cannotUndoTheClose",
+	"This server does not keep a history of closed panes, tabs or spaces.": "thisServerDoesNotKeepAHistoryOfClosed",
+	"Install failed": "installFailed",
+	"Committing…":    "committing",
 }

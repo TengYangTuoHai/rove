@@ -2,6 +2,7 @@ package ui
 
 import (
 	"context"
+	"errors"
 	"sync"
 	"testing"
 	"time"
@@ -167,5 +168,66 @@ func TestManualUpdateCheckFromSettingsAndPalette(t *testing.T) {
 				t.Fatalf("toast = %+v, want an up-to-date report", notes)
 			}
 		})
+	}
+}
+
+type retryInstallBackend struct {
+	mu       sync.Mutex
+	attempts int
+}
+
+func (f *retryInstallBackend) Enabled() bool       { return true }
+func (f *retryInstallBackend) SetPrereleases(bool) {}
+func (f *retryInstallBackend) Check(context.Context) (*mygo.Update, error) {
+	return &mygo.Update{Version: "0.3.0", Notes: "Faster terminals."}, nil
+}
+func (f *retryInstallBackend) Install(context.Context, *mygo.Update, func(downloaded, total int64)) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.attempts++
+	if f.attempts == 1 {
+		return errors.New("connection reset")
+	}
+	return nil
+}
+
+func TestFailedInstallCanBeRetriedFromSettings(t *testing.T) {
+	RegisterFonts()
+	backend := &retryInstallBackend{}
+	app := NewApp(&herdr.Session{}, ThemeByName("graphite"))
+	app.updates = updater.NewWithBackend(backend)
+	if _, err := app.updates.Check(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	app.installUpdate()
+	status := app.updates.Status()
+	if !status.InstallFailed() || status.Err != "connection reset" {
+		t.Fatalf("status after failed install = %+v", status)
+	}
+	app.Run("app.settings:updates")
+	tt := myui.NewTester(app.View, 1280, 820)
+	tt.Frame()
+	if !tt.HasText("Install failed") {
+		t.Fatalf("settings did not say the install failed: %v", tt.Texts())
+	}
+	if err := tt.Click("Install update"); err != nil {
+		t.Fatalf("retry button missing: %v", err)
+	}
+	deadline := time.Now().Add(2 * time.Second)
+	for app.updates.Status().Phase != updater.PhaseReady {
+		if time.Now().After(deadline) {
+			t.Fatalf("retry did not finish: %+v", app.updates.Status())
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	backend.mu.Lock()
+	attempts := backend.attempts
+	backend.mu.Unlock()
+	if attempts != 2 {
+		t.Fatalf("install attempts = %d, want 2", attempts)
+	}
+	tt.Frame()
+	if !tt.HasText("Ready to restart") {
+		t.Fatalf("settings did not show the retried install ready: %v", tt.Texts())
 	}
 }

@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"errors"
 	"image/png"
 	"os"
 	"path/filepath"
@@ -240,5 +241,35 @@ func TestCorePathFindsInstalledCore(t *testing.T) {
 	}
 	if got := corePath(); got != want {
 		t.Fatalf("corePath() = %q, want %q", got, want)
+	}
+}
+
+type namedBackend struct {
+	*herdr.Session
+	name, detail string
+	loadErr      error
+}
+
+func (b *namedBackend) ServerName() (string, string) { return b.name, b.detail }
+func (b *namedBackend) LoadError() error             { return b.loadErr }
+
+func TestSettingsTerminalShowsTheBackendItTalksTo(t *testing.T) {
+	RegisterFonts()
+	socket := filepath.Join(t.TempDir(), "rex", "server.sock")
+	app := NewApp(nil, ThemeByName("graphite"))
+	app.S = &namedBackend{Session: &herdr.Session{}, name: "Rex", detail: socket}
+	app.Run("app.settings:terminal")
+	tt := myui.NewTester(app.View, 1280, 820)
+	tt.Frame()
+	if !tt.HasText("Rex") || !tt.HasText(socket) {
+		t.Fatalf("settings did not show the Rex backend and endpoint: %v", tt.Texts())
+	}
+	if tt.HasText("herdr-core") {
+		t.Fatal("settings still names herdr-core while connected to Rex")
+	}
+	app.S = &namedBackend{Session: &herdr.Session{}, name: "Rex", detail: socket, loadErr: errors.New("lost the Rex server; reconnecting…")}
+	tt.Frame()
+	if !tt.HasText("lost the Rex server; reconnecting…") {
+		t.Fatal("a backend load error is not shown in Settings")
 	}
 }

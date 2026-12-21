@@ -25,6 +25,7 @@ var paletteCommands = append([]paletteCommand{
 	{"Go to a tab, space or agent…", "Tab", "mod.open:picker", "switch jump find"},
 	{"Rename tab", "Tab", "tab.rename", "tab"},
 	{"Close tab", "Tab", "tab.close", "tab kill"},
+	{"Undo close", "Tab", "app.undo_close", "reopen restore closed"},
 	{"Next tab", "Tab", "tab.next", "tab"},
 	{"Previous tab", "Tab", "tab.prev", "tab"},
 	{"Split right", "Pane", "pane.split:right", "vertical"},
@@ -85,8 +86,13 @@ var paletteGroupOrder = []string{"Tab", "Pane", "Space", "Layout", "Terminal", "
 // them: the groups in turn, each command with the name, the group and the
 // key Rove gives it.
 func (a *App) paletteItems() []command.Item {
-	commands := make([]paletteCommand, len(paletteCommands))
-	for i, c := range paletteCommands {
+	commands := make([]paletteCommand, 0, len(paletteCommands))
+	for _, c := range paletteCommands {
+		if c.Action == "app.undo_close" {
+			if _, ok := a.S.(Undoer); !ok {
+				continue
+			}
+		}
 		// The English name and group stay searchable in any language.
 		c.Keyword += " " + c.Title + " " + c.Group
 		if strings.HasPrefix(c.Title, "Theme: ") {
@@ -95,7 +101,7 @@ func (a *App) paletteItems() []command.Item {
 			c.Title = a.tr(c.Title)
 		}
 		c.Group = a.tr(c.Group)
-		commands[i] = c
+		commands = append(commands, c)
 	}
 	items := make([]command.Item, 0, len(commands))
 	for _, group := range paletteGroupOrder {

@@ -37,6 +37,12 @@ const Version = "0.1"
 // Backend follows a Rex server and answers what the window asks of it.
 type Backend struct {
 	mu sync.Mutex
+	// refreshMu serializes model refreshes. Events and polls ask for one
+	// through scheduleRefresh, which coalesces requests made while a refresh
+	// is already running.
+	refreshMu        sync.Mutex
+	refreshScheduled bool
+	refreshPending   bool
 
 	client   *Client
 	onChange func()
@@ -44,11 +50,12 @@ type Backend struct {
 	sessions []Session
 	views    map[string]*View
 
-	active   string            // the session the window shows
-	tabs     map[string]string // session -> the window it shows
-	zoom     map[string]string // session -> the block zoomed to fill it
-	terminal map[string]*herdr.Terminal
-	paneOf   map[string]string // block -> the session that holds it
+	active    string            // the session the window shows
+	activeGen uint64            // incremented whenever active is chosen by the window
+	tabs      map[string]string // session -> the window it shows
+	zoom      map[string]string // session -> the block zoomed to fill it
+	terminal  map[string]*herdr.Terminal
+	paneOf    map[string]string // block -> the session that holds it
 	// detail is what the server reports about each block that the view does
 	// not carry: its title, folder and program status. detailGen counts
 	// block events that may have changed it, so a poll knows to read it again.
@@ -59,9 +66,20 @@ type Backend struct {
 	seen       map[string]bool
 	loadErr    error
 
-	// attached is the session this connection follows. A connection acts on
-	// one session at a time, so moving to another reattaches.
-	attached string
+	// watchAll says session.attach_all succeeded, so this connection may read
+	// and act on every session without joining each one. attached records
+	// sessions explicitly joined with session.attach, which data connections
+	// and ownership require.
+	watchAll bool
+	attached map[string]bool
+
+	// Agent alert state mirrors herdr's: a baseline from the first snapshot,
+	// then one alert for a finished or blocked transition outside the space
+	// shown when it happened.
+	alertsReady   bool
+	alertStatuses map[string]string
+	agentAlerts   []herdr.Agent
+
 	// stamp fingerprints the last model, so a poll that changed nothing does
 	// not repaint the window.
 	stamp string
@@ -106,16 +124,61 @@ func Follow(ctx context.Context, cfg Config) (*Backend, error) {
 		paneOf:   map[string]string{},
 		detail:   map[string]blockDetail{},
 		seen:     map[string]bool{},
+		attached: map[string]bool{},
 		closed:   make(chan struct{}),
 	}
-	client.OnEvent = b.onEvent
+	client.SetHandlers(b.onEvent, nil)
+	// Watch every session and its block events up front. A server that does
+	// not know session.attach_all falls back to attaching each session as
+	// refreshAll reads its view.
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	_ = b.attachAll(ctx)
+	cancel()
 	go b.follow()
 	b.refreshAll(context.Background())
 	return b, nil
 }
 
+// attachAll asks the server to send all sessions' events, including block
+// events that change an agent's title or status. The connection may then read
+// and act on every session; joining one for terminal data still uses
+// session.attach (see attachTo).
+func (b *Backend) attachAll(ctx context.Context) error {
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	if _, err := b.client.AttachAll(ctx, "all"); err != nil {
+		b.mu.Lock()
+		b.watchAll = false
+		b.mu.Unlock()
+		return err
+	}
+	b.mu.Lock()
+	b.watchAll = true
+	b.mu.Unlock()
+	return nil
+}
+
+// noteAttached records that this connection explicitly joined a session.
+func (b *Backend) noteAttached(session string) {
+	b.mu.Lock()
+	if b.attached == nil {
+		b.attached = map[string]bool{}
+	}
+	b.attached[session] = true
+	b.mu.Unlock()
+}
+
 // Client hands back the connection, for a caller that wants the protocol.
 func (b *Backend) Client() *Client { return b.client }
+
+// ServerName names this backend and the server address it follows, for
+// Settings.
+func (b *Backend) ServerName() (name, detail string) {
+	if b.client == nil {
+		return "Rex", ""
+	}
+	return "Rex", b.client.Endpoint()
+}
 
 // openControl opens the control connection, as Connect does, under a name
 // that does not clash with the one this package gives the window.
@@ -148,8 +211,9 @@ func (b *Backend) changed() {
 	}
 }
 
-// follow keeps the model in step: an event says when to read again, and a slow
-// poll catches what an event cannot say.
+// follow keeps the model in step: an event says when to read again, a slow
+// poll catches what an event cannot say, and a lost control connection is
+// restored in place before the model is read again.
 func (b *Backend) follow() {
 	tick := time.NewTicker(3 * time.Second)
 	defer tick.Stop()
@@ -158,17 +222,104 @@ func (b *Backend) follow() {
 		case <-b.closed:
 			return
 		case <-b.client.Done():
+			if b.isClosed() {
+				return
+			}
 			b.mu.Lock()
 			if b.loadErr == nil {
-				b.loadErr = errors.New("lost the Rex server")
+				b.loadErr = errors.New("lost the Rex server; reconnecting…")
 			}
 			b.mu.Unlock()
 			b.changed()
-			return
+			if !b.reconnect() {
+				return
+			}
 		case <-tick.C:
-			b.refreshAll(context.Background())
+			b.scheduleRefresh()
 		}
 	}
+}
+
+// isClosed reports whether Close was called.
+func (b *Backend) isClosed() bool {
+	select {
+	case <-b.closed:
+		return true
+	default:
+		return false
+	}
+}
+
+// reconnect retries the control connection until it comes back or Close is
+// called. On success it subscribes to every session again and reloads the
+// model, since events may have been missed while the connection was down.
+func (b *Backend) reconnect() bool {
+	delay := 200 * time.Millisecond
+	for {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		err := b.client.Reconnect(ctx)
+		cancel()
+		if err == nil {
+			b.mu.Lock()
+			b.attached = map[string]bool{}
+			// A title, folder or agent status may have changed while the
+			// connection was down without changing a view revision, so read
+			// every block's details again after reconnecting.
+			b.detailGen++
+			b.mu.Unlock()
+			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			_ = b.attachAll(ctx)
+			cancel()
+			b.refreshAll(context.Background())
+			b.changed()
+			return true
+		}
+		timer := time.NewTimer(delay)
+		select {
+		case <-b.closed:
+			timer.Stop()
+			return false
+		case <-timer.C:
+		}
+		if delay < 5*time.Second {
+			delay *= 2
+			if delay > 5*time.Second {
+				delay = 5 * time.Second
+			}
+		}
+	}
+}
+
+// scheduleRefresh asks for one model refresh, coalescing requests that arrive
+// while a refresh is already running. One worker at a time reads the server,
+// so concurrent events cannot race each other into attaching or overwriting
+// stale state.
+func (b *Backend) scheduleRefresh() {
+	b.mu.Lock()
+	if b.refreshScheduled {
+		b.refreshPending = true
+		b.mu.Unlock()
+		return
+	}
+	b.refreshScheduled = true
+	b.mu.Unlock()
+	go func() {
+		for {
+			if b.isClosed() {
+				return
+			}
+			b.refreshAll(context.Background())
+			b.mu.Lock()
+			if b.refreshPending {
+				b.refreshPending = false
+				b.mu.Unlock()
+				continue
+			}
+			b.refreshScheduled = false
+			b.mu.Unlock()
+			return
+		}
+	}()
 }
 
 // onEvent applies one event message. Most events only say that something
@@ -186,7 +337,7 @@ func (b *Backend) onEvent(payload json.RawMessage) {
 			b.mu.Lock()
 			b.detailGen++
 			b.mu.Unlock()
-			go b.refreshAll(context.Background())
+			b.scheduleRefresh()
 		}
 		return
 	}
@@ -196,7 +347,7 @@ func (b *Backend) onEvent(payload json.RawMessage) {
 		"active_window_changed", "session_label_changed", "session_created",
 		"session_destroyed", "session_moved", "block_owner_changed",
 		"creator_changed":
-		go b.refreshAll(context.Background())
+		b.scheduleRefresh()
 	}
 }
 
@@ -214,8 +365,13 @@ func detailEvent(name string) bool {
 // refreshAll reads the session list and every view, then rebuilds what the
 // window reads from them.
 func (b *Backend) refreshAll(ctx context.Context) {
+	b.refreshMu.Lock()
+	defer b.refreshMu.Unlock()
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
+	b.mu.Lock()
+	activeGen := b.activeGen
+	b.mu.Unlock()
 	sessions, err := b.client.SessionList(ctx)
 	if err != nil {
 		b.mu.Lock()
@@ -228,14 +384,13 @@ func (b *Backend) refreshAll(ctx context.Context) {
 	for _, s := range sessions {
 		view, err := b.client.View(ctx, s.ID)
 		if err != nil {
-			// A view needs an attachment, and a connection follows one session
-			// at a time: attach, read, and carry on.
+			// A server without session.attach_all needs each session joined
+			// before its view can be read. Joining never needs to replace an
+			// earlier attachment: a connection may hold several.
 			if _, attachErr := b.client.Attach(ctx, s.ID); attachErr != nil {
 				continue
 			}
-			b.mu.Lock()
-			b.attached = s.ID
-			b.mu.Unlock()
+			b.noteAttached(s.ID)
 			if view, err = b.client.View(ctx, s.ID); err != nil {
 				continue
 			}
@@ -275,8 +430,22 @@ func (b *Backend) refreshAll(ctx context.Context) {
 			b.detailSeen = gen
 		}
 	}
-	if b.active == "" && len(sessions) > 0 {
-		b.active = sessions[0].ID
+	activeExists := false
+	for _, s := range sessions {
+		if s.ID == b.active {
+			activeExists = true
+			break
+		}
+	}
+	// Only fall back when the window has not chosen another session while
+	// this refresh was in flight; a just-created space is not in an older
+	// snapshot yet.
+	if !activeExists && b.activeGen == activeGen {
+		if len(sessions) > 0 {
+			b.active = sessions[0].ID
+		} else {
+			b.active = ""
+		}
 	}
 	b.reindexLocked()
 	b.stamp = stamp
@@ -287,11 +456,6 @@ func (b *Backend) refreshAll(ctx context.Context) {
 		b.changed()
 	}
 }
-
-// stamp is the last model's fingerprint, kept to tell a change from a poll.
-//
-// It is a field of Backend, declared here beside its use.
-var _ = 0
 
 // fingerprint says cheaply whether the model changed: a view's revision goes up
 // with every change the server knows about.
@@ -311,17 +475,25 @@ func fingerprint(sessions []Session, views map[string]*View) string {
 }
 
 // reindexLocked rebuilds what is derived from the views: the terminals, the
-// block-to-session map, and the agent rows.
+// block-to-session map, the zoom state, and the agent rows.
 func (b *Backend) reindexLocked() {
 	terminals := map[string]*herdr.Terminal{}
 	paneOf := map[string]string{}
+	zoom := map[string]string{}
 	var agents []*herdr.Agent
 	for _, s := range b.sessions {
 		view := b.views[s.ID]
 		if view == nil {
 			continue
 		}
+		shown := b.tabs[s.ID]
+		if shown == "" {
+			shown = view.Active
+		}
 		for wi, w := range view.Windows {
+			if w.ID == shown && w.TiledZoomed != "" {
+				zoom[s.ID] = w.TiledZoomed
+			}
 			for _, layer := range w.Layers {
 				for _, block := range layer.Blocks {
 					paneOf[block.ID] = s.ID
@@ -338,6 +510,7 @@ func (b *Backend) reindexLocked() {
 	}
 	b.terminal = terminals
 	b.paneOf = paneOf
+	b.zoom = zoom
 	sort.SliceStable(agents, func(i, j int) bool {
 		ri, rj := herdr.StatusRank(agents[i].Status), herdr.StatusRank(agents[j].Status)
 		if ri != rj {
@@ -346,6 +519,33 @@ func (b *Backend) reindexLocked() {
 		return agents[i].At > agents[j].At
 	})
 	b.agents = agents
+	b.indexAgentAlertsLocked(agents)
+}
+
+// indexAgentAlertsLocked keeps done and blocked transitions until the window
+// consumes them. The first snapshot is a baseline; a report in the space the
+// window is showing, a repeated word, and a turn the person marked done stay
+// quiet.
+func (b *Backend) indexAgentAlertsLocked(next []*herdr.Agent) {
+	statuses := make(map[string]string, len(next))
+	for _, ag := range next {
+		status := ag.Status
+		if t := b.terminal[ag.Address]; t != nil {
+			status = t.Word()
+		}
+		statuses[ag.Address] = status
+		if !b.alertsReady || ag.Marked || status != "done" && status != "blocked" {
+			continue
+		}
+		if b.alertStatuses[ag.Address] == status || (b.active != "" && ag.Space == b.active) {
+			continue
+		}
+		alert := *ag
+		alert.Status = status
+		b.agentAlerts = append(b.agentAlerts, alert)
+	}
+	b.alertStatuses = statuses
+	b.alertsReady = true
 }
 
 // terminalOf describes one block as a terminal. Rex keeps the program, so
@@ -694,6 +894,7 @@ func (b *Backend) paneLocked(session string, w Window, block Block) herdr.PaneIn
 	}
 	if t := b.terminal[block.ID]; t != nil {
 		info.Title = t.Title
+		info.Cwd = t.Cwd
 		info.Status = t.Word()
 		info.Program = herdr.Program(t)
 	}
@@ -774,9 +975,15 @@ func (b *Backend) Agents() []*herdr.Agent {
 	return append([]*herdr.Agent(nil), b.agents...)
 }
 
-// TakeAgentAlerts hands over agent changes the window has not announced. A Rex
-// server reports a program's status itself, so nothing is announced from here.
-func (b *Backend) TakeAgentAlerts() []herdr.Agent { return nil }
+// TakeAgentAlerts hands over the done and blocked transitions the window has
+// not announced yet, for agents outside the space shown when they happened.
+func (b *Backend) TakeAgentAlerts() []herdr.Agent {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	out := append([]herdr.Agent(nil), b.agentAlerts...)
+	b.agentAlerts = nil
+	return out
+}
 
 // SpacePrograms is what runs in each space.
 func (b *Backend) SpacePrograms() map[string]herdr.ProgramInfo {
@@ -854,6 +1061,7 @@ func (b *Backend) Put(terminalName, name string, data []byte) (herdr.PutResult, 
 func (b *Backend) SetActive(spaceID string) {
 	b.mu.Lock()
 	b.active = spaceID
+	b.activeGen++
 	b.mu.Unlock()
 	b.attachTo(spaceID)
 	b.changed()
@@ -876,8 +1084,10 @@ func (b *Backend) SelectSpace(index int, id string) {
 			return
 		}
 		b.active = id
+		b.activeGen++
 	case index > 0 && index <= len(b.sessions):
 		b.active = b.sessions[index-1].ID
+		b.activeGen++
 	default:
 		b.mu.Unlock()
 		return
@@ -895,6 +1105,7 @@ func (b *Backend) SelectTab(id string) {
 	if window != nil {
 		b.tabs[session] = window.ID
 		b.active = session
+		b.activeGen++
 	}
 	b.mu.Unlock()
 	if session == "" {
@@ -921,6 +1132,7 @@ func (b *Backend) NextSpace(delta int) {
 	n := len(b.sessions)
 	at = ((at+delta)%n + n) % n
 	b.active = b.sessions[at].ID
+	b.activeGen++
 	target := b.active
 	b.mu.Unlock()
 	b.attachTo(target)
@@ -1187,7 +1399,7 @@ func (b *Backend) SetWeights(tabID string, weights map[string]float64) bool {
 	}
 	// The server's next view carries the new ratio, so the window redraws from
 	// what the server says rather than from a guess.
-	go b.refreshAll(context.Background())
+	b.scheduleRefresh()
 	return true
 }
 
@@ -1226,16 +1438,19 @@ func holds(l *Layout, block string) bool {
 	return holds(l.Split.Before, block) || holds(l.Split.After, block)
 }
 
-// NewSpace makes a session with one window and a shell.
+// NewSpace makes a session with one window and a shell. folder starts the
+// shell there; empty lets the server use its home directory. Rex shells take
+// no argv creation option, so argv is ignored.
 func (b *Backend) NewSpace(name, folder string, machine string, argv []string) (*herdr.Space, *herdr.Tab, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
-	made, err := b.client.NewSession(ctx, name, BlockNode(FlavorShell))
+	made, err := b.client.NewSession(ctx, name, ShellNode(folder))
 	if err != nil {
 		return nil, nil, err
 	}
 	b.mu.Lock()
 	b.active = made.ID
+	b.activeGen++
 	if len(made.Windows) > 0 {
 		b.tabs[made.ID] = made.Windows[0].WindowID
 	}
@@ -1254,7 +1469,8 @@ func (b *Backend) NewSpace(name, folder string, machine string, argv []string) (
 	return nil, nil, fmt.Errorf("rex: session %s did not appear", made.ID)
 }
 
-// NewTab adds a window to the shown session.
+// NewTab adds a window to the shown session. With no folder it starts in the
+// folder of the focused pane, else the server's home.
 func (b *Backend) NewTab(name, folder string, argv []string) (*herdr.Tab, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
@@ -1264,8 +1480,10 @@ func (b *Backend) NewTab(name, folder string, argv []string) (*herdr.Tab, error)
 	if session == "" {
 		return nil, errors.New("rex: no session to add a window to")
 	}
-	b.attachTo(session)
-	made, err := b.client.NewWindow(ctx, session, name, BlockNode(FlavorShell))
+	if folder == "" {
+		folder = b.FocusedPane().Cwd
+	}
+	made, err := b.client.NewWindow(ctx, session, name, ShellNode(folder))
 	if err != nil {
 		return nil, err
 	}
@@ -1317,17 +1535,20 @@ func (b *Backend) RenameTab(id, name string) {
 	})
 }
 
-// CloseSpace ends a session and everything it runs.
+// CloseSpace ends a session and everything it runs, undoably, as a person
+// closing a space expects.
 func (b *Backend) CloseSpace(id string) {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
-	if err := b.client.Destroy(ctx, id); err != nil {
+	b.attachTo(id)
+	if err := b.client.Destroy(ctx, id, true); err != nil {
 		return
 	}
 	b.mu.Lock()
 	delete(b.views, id)
 	delete(b.tabs, id)
 	delete(b.zoom, id)
+	delete(b.attached, id)
 	kept := b.sessions[:0]
 	for _, s := range b.sessions {
 		if s.ID != id {
@@ -1340,16 +1561,15 @@ func (b *Backend) CloseSpace(id string) {
 		if len(b.sessions) > 0 {
 			b.active = b.sessions[0].ID
 		}
+		b.activeGen++
 	}
-	if b.attached == id {
-		b.attached = ""
-	}
+	b.reindexLocked()
 	b.mu.Unlock()
 	b.changed()
-	go b.refreshAll(context.Background())
+	b.scheduleRefresh()
 }
 
-// CloseTab closes a window and the blocks in it.
+// CloseTab closes a window and the blocks in it, undoably.
 func (b *Backend) CloseTab(id string) {
 	b.mu.Lock()
 	session, _ := b.windowOfLocked(id)
@@ -1357,8 +1577,9 @@ func (b *Backend) CloseTab(id string) {
 	if session == "" {
 		return
 	}
+	b.attachTo(session)
 	b.call("session.close_window", map[string]any{"session_id": session, "window_id": id, "undoable": true})
-	go b.refreshAll(context.Background())
+	b.scheduleRefresh()
 }
 
 // ClosePane closes one pane's block, undoably, as a person closing it expects.
@@ -1369,8 +1590,32 @@ func (b *Backend) ClosePane(pane string) {
 	if session == "" {
 		return
 	}
+	b.attachTo(session)
 	b.call("block.close", map[string]any{"session_id": session, "block_id": pane, "undoable": true})
-	go b.refreshAll(context.Background())
+	b.scheduleRefresh()
+}
+
+// UndoClose reopens what this client closed most recently: a block, a window
+// or a session, if the server still holds it. It then shows what came back.
+func (b *Backend) UndoClose() (spaceID, tabID, paneID string, err error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	session, window, block, err := b.client.CloseUndo(ctx)
+	if err != nil {
+		return "", "", "", err
+	}
+	b.refreshAll(ctx)
+	b.mu.Lock()
+	if session != "" {
+		b.active = session
+		b.activeGen++
+		if window != "" {
+			b.tabs[session] = window
+		}
+	}
+	b.mu.Unlock()
+	b.changed()
+	return session, window, block, nil
 }
 
 // ClosePaneIfTerminal closes a pane when it still shows the expected terminal,
@@ -1385,6 +1630,11 @@ func (b *Backend) ClosePaneIfTerminal(pane, expectedTerminal string) bool {
 
 // Split divides the focused pane and starts a shell beside it.
 func (b *Backend) Split(direction string, argv []string) (*herdr.PaneInfo, error) {
+	return b.splitWith(direction, ShellNode(""))
+}
+
+// splitWith divides the focused pane and adds node beside it.
+func (b *Backend) splitWith(direction string, node *Node) (*herdr.PaneInfo, error) {
 	pane := b.FocusedPane()
 	if pane.Pane == "" {
 		return nil, errors.New("rex: no pane to split")
@@ -1407,7 +1657,7 @@ func (b *Backend) Split(direction string, argv []string) (*herdr.PaneInfo, error
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
-	made, err := b.client.Split(ctx, b.sessionOfPane(pane.Pane), pane.Pane, dir, side, 0.5, BlockNode(FlavorShell))
+	made, err := b.client.Split(ctx, b.sessionOfPane(pane.Pane), pane.Pane, dir, side, 0.5, node)
 	if err != nil {
 		return nil, err
 	}
@@ -1477,11 +1727,15 @@ func (b *Backend) KillTerminal(addr string) { b.ClosePane(addr) }
 // MarkDone records that a person read an agent's turn as done.
 func (b *Backend) MarkDone(addr string, done bool) {
 	b.mu.Lock()
+	if b.seen == nil {
+		b.seen = map[string]bool{}
+	}
 	if done {
 		b.seen[addr] = true
 	} else {
 		delete(b.seen, addr)
 	}
+	b.reindexLocked()
 	b.mu.Unlock()
 	b.changed()
 }
@@ -1503,9 +1757,19 @@ func (b *Backend) RunOnMachine(argv []string, on string) (string, error) {
 	return pane.Terminal, nil
 }
 
-// OpenTerminal starts a terminal in a folder, in a new pane.
+// OpenTerminal starts a terminal in a folder: a split for right or down,
+// otherwise a tab, or a new space when nothing is open.
 func (b *Backend) OpenTerminal(argv []string, folder, place string) {
-	_, _ = b.Split("right", argv)
+	if sp, tab := b.Active(); sp == nil || tab == nil {
+		_, _, _ = b.NewSpace("", folder, "", argv)
+		return
+	}
+	switch place {
+	case "right", "down":
+		_, _ = b.splitWith(place, ShellNode(folder))
+	default:
+		_, _ = b.NewTab("", folder, argv)
+	}
 }
 
 // Attach views one terminal: what it writes is read, what is typed is sent,
@@ -1516,14 +1780,11 @@ func (b *Backend) OpenTerminal(argv []string, folder, place string) {
 func (b *Backend) Attach(addr string, cols, rows int, fg, bg, cursor ui.Color, cellW, cellH int) (*herdr.Attach, error) {
 	b.mu.Lock()
 	session := b.paneOf[addr]
-	attached := b.attached
 	b.mu.Unlock()
 	if session == "" {
 		return nil, fmt.Errorf("rex: no block %q", addr)
 	}
-	if attached != session {
-		b.attachTo(session)
-	}
+	b.attachTo(session)
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 	// A view that cannot claim the block still shows it; it just cannot set
@@ -1829,30 +2090,29 @@ func (b *Backend) call(method string, params map[string]any) {
 	_, _, _ = b.client.Call(ctx, method, params)
 }
 
-// attachTo makes this connection follow one session, which every call that
-// names a session needs.
+// attachTo joins one session explicitly, so the connection may open data
+// streams for its blocks and claim them. With session.attach_all active the
+// connection can already call methods on every session; this is only needed
+// before data.connect / own_block. Calling session.attach again is safe.
 func (b *Backend) attachTo(session string) {
-	if session == "" {
+	if session == "" || b.client == nil {
 		return
 	}
 	b.mu.Lock()
-	same := b.attached == session
-	if !same {
-		b.attached = session
+	if b.attached == nil {
+		b.attached = map[string]bool{}
 	}
-	b.mu.Unlock()
-	if same {
+	if b.attached[session] {
+		b.mu.Unlock()
 		return
 	}
+	b.mu.Unlock()
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	if _, err := b.client.Attach(ctx, session); err != nil {
-		b.mu.Lock()
-		if b.attached == session {
-			b.attached = ""
-		}
-		b.mu.Unlock()
+		return
 	}
+	b.noteAttached(session)
 }
 
 // blockDetail is what the server reports about one block beyond its place in

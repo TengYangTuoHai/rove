@@ -2,6 +2,7 @@ package rex
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
 	"testing"
 	"time"
@@ -161,5 +162,34 @@ func TestLabelAndDestroy(t *testing.T) {
 		if s.ID == id {
 			t.Fatalf("session %s is still there after session.destroy", id)
 		}
+	}
+}
+
+// TestShellNodeCarriesCwd checks the block layout JSON: a shell created in a
+// folder sends the shell flavor's cwd option, and one without a folder sends
+// no options at all.
+func TestShellNodeCarriesCwd(t *testing.T) {
+	data, err := json.Marshal(ShellNode("/tmp/work"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc struct {
+		Block struct {
+			Flavor  string         `json:"flavor"`
+			Options map[string]any `json:"options"`
+		} `json:"block"`
+	}
+	if err := json.Unmarshal(data, &doc); err != nil {
+		t.Fatal(err)
+	}
+	if doc.Block.Flavor != FlavorShell || doc.Block.Options["cwd"] != "/tmp/work" {
+		t.Fatalf("layout = %s", data)
+	}
+	plain, err := json.Marshal(BlockNode(FlavorShell))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(plain), "options") {
+		t.Fatalf("empty shell node has options: %s", plain)
 	}
 }

@@ -6,6 +6,8 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/coder/websocket"
@@ -66,9 +68,18 @@ type RejectError struct{ Reason RejectReason }
 
 func (e *RejectError) Error() string { return "rex: data: " + e.Reason.String() }
 
-// Data is one stream of a block's output.
+// Data is one stream of a block's output. A Read that loses its connection
+// rejoins the stream with RESUME until the server's resume window runs out,
+// so a sleeping laptop or a dropped network does not end a terminal view.
 type Data struct {
+	mu   sync.Mutex
 	conn *websocket.Conn
+	// endpoint is the server the stream lives on, used by resume.
+	endpoint string
+	// stopCtx is canceled by Close, waking a Read that is waiting to resume.
+	stopCtx   context.Context
+	stop      context.CancelFunc
+	closeOnce sync.Once
 	// Nonce marks the server's own messages inside the stream, so that text a
 	// program printed that looks like one can be told apart from it.
 	Nonce uint64
@@ -77,7 +88,7 @@ type Data struct {
 
 	// received counts the stream's bytes as this package read them, which a
 	// resume must name exactly.
-	received uint64
+	received atomic.Uint64
 	token    [16]byte
 }
 
@@ -105,7 +116,7 @@ func (c *Client) OpenData(ctx context.Context, session, block string) (*Data, er
 	if len(raw) != 16 {
 		return nil, fmt.Errorf("rex: ticket is %d bytes, want 16", len(raw))
 	}
-	conn, err := dial(ctx, c.endpoint, "/api/data", DataSubprotocol)
+	conn, err := dial(ctx, c.Endpoint(), "/api/data", DataSubprotocol)
 	if err != nil {
 		return nil, err
 	}
@@ -113,8 +124,10 @@ func (c *Client) OpenData(ctx context.Context, session, block string) (*Data, er
 	// starts with a snapshot of the terminal, which can be larger than the
 	// default read limit. The server's own limit is the one that binds.
 	conn.SetReadLimit(dataReadLimit)
-	d := &Data{conn: conn}
+	stopCtx, stop := context.WithCancel(context.Background())
+	d := &Data{conn: conn, endpoint: c.Endpoint(), stopCtx: stopCtx, stop: stop}
 	if err := d.handshake(ctx, raw); err != nil {
+		stop()
 		_ = conn.Close(websocket.StatusNormalClosure, "")
 		return nil, err
 	}
@@ -163,44 +176,165 @@ func (d *Data) handshake(ctx context.Context, ticket []byte) error {
 
 // Read returns the stream's bytes as they arrive, one WebSocket message at a
 // time. Where one message ends and the next begins has no meaning; only their
-// order does.
+// order does. A dropped connection is resumed where it stopped while the
+// server still holds the stream; the bytes returned are exactly the stream's
+// bytes once.
 func (d *Data) Read(ctx context.Context) ([]byte, error) {
-	kind, msg, err := d.conn.Read(ctx)
-	if err != nil {
-		return nil, err
+	var dropped time.Time
+	for {
+		d.mu.Lock()
+		conn := d.conn
+		d.mu.Unlock()
+		kind, msg, err := conn.Read(ctx)
+		if err == nil {
+			if kind != websocket.MessageBinary {
+				return nil, errors.New("rex: data connection sent a text message")
+			}
+			d.received.Add(uint64(len(msg)))
+			return msg, nil
+		}
+		if d.stopCtx.Err() != nil {
+			return nil, err
+		}
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		if !resumableDataError(err) {
+			return nil, err
+		}
+		if dropped.IsZero() {
+			dropped = time.Now()
+		}
+		if rerr := d.resumeWithRetry(ctx, dropped); rerr != nil {
+			return nil, rerr
+		}
 	}
-	if kind != websocket.MessageBinary {
-		return nil, errors.New("rex: data connection sent a text message")
+}
+
+// resumableDataError says whether a lost data connection may be continued
+// with RESUME. A clean close is the stream ending, and server errors and an
+// explicit "block closed" are final; keepalive timeouts and transport losses
+// are not.
+func resumableDataError(err error) bool {
+	status := websocket.CloseStatus(err)
+	if status == -1 {
+		return true
 	}
-	d.received += uint64(len(msg))
-	return msg, nil
+	return status == websocket.StatusGoingAway || status == websocket.StatusAbnormalClosure
+}
+
+// resumeWithRetry tries to reopen the stream until the server's resume window
+// runs out, the caller's context ends, or Close is called.
+func (d *Data) resumeWithRetry(ctx context.Context, dropped time.Time) error {
+	window := d.ResumeFor
+	if window <= 0 {
+		window = 60 * time.Second
+	}
+	delay := 100 * time.Millisecond
+	var lastErr error
+	for {
+		if err := d.stopCtx.Err(); err != nil {
+			return errors.New("rex: data: closed")
+		}
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		attemptCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
+		stop := context.AfterFunc(d.stopCtx, cancel)
+		err := d.resume(attemptCtx)
+		stop()
+		cancel()
+		if err == nil {
+			return nil
+		}
+		lastErr = err
+		if d.stopCtx.Err() != nil {
+			return errors.New("rex: data: closed")
+		}
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		var rejected *RejectError
+		if errors.As(err, &rejected) {
+			switch rejected.Reason {
+			case RejectBadTicket, RejectNoStream, RejectProtocol, RejectMalformed:
+				return err // retrying cannot make the stream resumable
+			}
+		}
+		remaining := window - time.Since(dropped)
+		if remaining <= 0 {
+			if lastErr != nil {
+				return lastErr
+			}
+			return err
+		}
+		wait := delay
+		if remaining < wait {
+			wait = remaining
+		}
+		timer := time.NewTimer(wait)
+		select {
+		case <-timer.C:
+		case <-d.stopCtx.Done():
+			timer.Stop()
+			return errors.New("rex: data: closed")
+		case <-ctx.Done():
+			timer.Stop()
+			return ctx.Err()
+		}
+		if delay < 2*time.Second {
+			delay *= 2
+			if delay > 2*time.Second {
+				delay = 2 * time.Second
+			}
+		}
+	}
 }
 
 // Received is how many stream bytes this package has read, which a resume
 // names. It counts only bytes Read returned, not what a library buffered.
-func (d *Data) Received() uint64 { return d.received }
+func (d *Data) Received() uint64 { return d.received.Load() }
 
 // Close ends the stream. A stream ends only when it is closed cleanly: any
 // other end leaves the server holding it for a resume.
 func (d *Data) Close() error {
-	return d.conn.Close(websocket.StatusNormalClosure, "")
+	var err error
+	d.closeOnce.Do(func() {
+		d.stop()
+		d.mu.Lock()
+		conn := d.conn
+		d.mu.Unlock()
+		if conn != nil {
+			err = conn.Close(websocket.StatusNormalClosure, "")
+		}
+	})
+	return err
 }
 
 // SetEndpoint records the server address a client connected to, so its data
 // connections reach the same one.
-func (c *Client) SetEndpoint(endpoint string) { c.endpoint = endpoint }
+func (c *Client) SetEndpoint(endpoint string) {
+	c.mu.Lock()
+	c.endpoint = endpoint
+	c.mu.Unlock()
+}
 
 // resume reopens a dropped stream where it stopped. It needs no ticket and no
 // control connection.
-func (d *Data) resume(ctx context.Context, endpoint string) error {
+func (d *Data) resume(ctx context.Context) error {
+	d.mu.Lock()
+	endpoint, received := d.endpoint, d.received.Load()
+	token := d.token
+	d.mu.Unlock()
 	conn, err := dial(ctx, endpoint, "/api/data", DataSubprotocol)
 	if err != nil {
 		return err
 	}
+	conn.SetReadLimit(dataReadLimit)
 	msg := make([]byte, 25)
 	msg[0] = msgResume
-	copy(msg[1:17], d.token[:])
-	binary.LittleEndian.PutUint64(msg[17:25], d.received)
+	copy(msg[1:17], token[:])
+	binary.LittleEndian.PutUint64(msg[17:25], received)
 	writeCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	if err := conn.Write(writeCtx, websocket.MessageBinary, msg); err != nil {
@@ -229,8 +363,21 @@ func (d *Data) resume(ctx context.Context, endpoint string) error {
 		_ = conn.Close(websocket.StatusNormalClosure, "")
 		return fmt.Errorf("rex: data resume answered %#02x", reply[0])
 	}
-	_ = d.conn.Close(websocket.StatusNormalClosure, "")
+	d.mu.Lock()
+	if d.stopCtx.Err() != nil {
+		d.mu.Unlock()
+		_ = conn.Close(websocket.StatusNormalClosure, "")
+		return errors.New("rex: data: closed")
+	}
+	old := d.conn
 	d.conn = conn
 	copy(d.token[:], reply[1:17])
+	if ms := binary.LittleEndian.Uint32(reply[20:24]); ms > 0 {
+		d.ResumeFor = time.Duration(ms) * time.Millisecond
+	}
+	d.mu.Unlock()
+	if old != nil {
+		_ = old.Close(websocket.StatusNormalClosure, "")
+	}
 	return nil
 }

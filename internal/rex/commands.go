@@ -18,6 +18,8 @@ type Node struct {
 	Block string `json:"-"`
 	// Label names the new block.
 	Label string `json:"-"`
+	// Options are the flavor's creation options, such as the shell's cwd.
+	Options map[string]any `json:"-"`
 	// Direction is "horizontal" to put Before on the left, or "vertical" to
 	// put it on top. Set only for a split.
 	Direction string `json:"-"`
@@ -29,6 +31,16 @@ type Node struct {
 
 // BlockNode is a leaf that starts one block from a flavor.
 func BlockNode(flavor string) *Node { return &Node{Block: flavor} }
+
+// ShellNode starts a shell in cwd, or the server's home when cwd is empty.
+// The shell flavor accepts one creation option, cwd.
+func ShellNode(cwd string) *Node {
+	n := BlockNode(FlavorShell)
+	if cwd != "" {
+		n.Options = map[string]any{"cwd": cwd}
+	}
+	return n
+}
 
 // SplitNode divides a space in two.
 func SplitNode(direction string, before, after *Node, ratio float64) *Node {
@@ -45,6 +57,9 @@ func (n *Node) MarshalJSON() ([]byte, error) {
 		block := map[string]any{"flavor": n.Block}
 		if n.Label != "" {
 			block["label"] = n.Label
+		}
+		if len(n.Options) > 0 {
+			block["options"] = n.Options
 		}
 		return json.Marshal(map[string]any{"block": block})
 	}
@@ -189,19 +204,31 @@ func (c *Client) CloseBlock(ctx context.Context, session, block string, undoable
 }
 
 // CloseUndo puts back what this client closed most recently: a block, a
-// window, or a session.
-func (c *Client) CloseUndo(ctx context.Context) error {
-	return c.CallInto(ctx, "client.undo_close", nil, nil)
+// window, or a session. It returns the session, window and block the restored
+// thing now lives in, any of which may be empty.
+func (c *Client) CloseUndo(ctx context.Context) (session, window, block string, err error) {
+	var out struct {
+		SessionID string `json:"session_id"`
+		WindowID  string `json:"window_id"`
+		BlockID   string `json:"block_id"`
+	}
+	err = c.CallInto(ctx, "client.undo_close", nil, &out)
+	return out.SessionID, out.WindowID, out.BlockID, err
 }
 
 // Destroy ends a session and everything it runs. A connection can act on one
 // session at a time, so this attaches first: the server refuses a call on a
-// session the connection has not attached to.
-func (c *Client) Destroy(ctx context.Context, session string) error {
+// session the connection has not attached to. With undoable set the server
+// holds the session for about a minute so CloseUndo can bring it back.
+func (c *Client) Destroy(ctx context.Context, session string, undoable ...bool) error {
 	if _, err := c.Attach(ctx, session); err != nil {
 		return err
 	}
-	return c.CallInto(ctx, "session.destroy", map[string]any{"session_id": session}, nil)
+	params := map[string]any{"session_id": session}
+	if len(undoable) > 0 && undoable[0] {
+		params["undoable"] = true
+	}
+	return c.CallInto(ctx, "session.destroy", params, nil)
 }
 
 // Own claims a block for this client. While a terminal has an owner, it takes
@@ -221,13 +248,19 @@ func (c *Client) Disown(ctx context.Context, session, block string) error {
 }
 
 // AttachAll makes this connection follow the whole server, so that a list of
-// sessions stays current. It cannot open data connections: only session.attach
-// and session.bootstrap allow that.
-func (c *Client) AttachAll(ctx context.Context, scope string) error {
+// sessions stays current and methods may name any session. It cannot open data
+// connections: only session.attach and session.bootstrap allow that.
+func (c *Client) AttachAll(ctx context.Context, scope string) ([]Session, error) {
 	if scope == "" {
 		scope = "session"
 	}
-	return c.CallInto(ctx, "session.attach_all", map[string]any{"event_scope": scope}, nil)
+	var out struct {
+		Sessions []Session `json:"sessions"`
+	}
+	if err := c.CallInto(ctx, "session.attach_all", map[string]any{"event_scope": scope}, &out); err != nil {
+		return nil, err
+	}
+	return out.Sessions, nil
 }
 
 // Resize tells a terminal its grid, and the size of a cell when it is known.

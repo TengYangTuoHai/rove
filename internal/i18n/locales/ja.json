@@ -331,5 +331,10 @@
   "commandPalette": "コマンドパレット",
   "toggleSidebar": "サイドバーを切り替え",
   "switchToTabD": "タブ {arg1} に切り替え",
-  "switchToSpaceD": "スペース {arg1} に切り替え"
+  "switchToSpaceD": "スペース {arg1} に切り替え",
+  "undoClose": "閉じたものを元に戻す",
+  "cannotUndoTheClose": "閉じたものを元に戻せません",
+  "thisServerDoesNotKeepAHistoryOfClosed": "このサーバーは閉じたペイン、タブ、スペースの履歴を保持していません。",
+  "installFailed": "インストールに失敗しました",
+  "committing": "コミット中…"
 }

@@ -153,7 +153,7 @@ func TestFormatReadsScreen(t *testing.T) {
 func TestEventsArrive(t *testing.T) {
 	c := live(t)
 	events := make(chan Event, 64)
-	c.OnEvent = func(payload json.RawMessage) {
+	c.SetHandlers(func(payload json.RawMessage) {
 		_, ev, ok := DecodeEvent(payload)
 		if !ok {
 			return
@@ -162,7 +162,7 @@ func TestEventsArrive(t *testing.T) {
 		case events <- ev:
 		default:
 		}
-	}
+	}, nil)
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 	session, block := ownSession(t, c)

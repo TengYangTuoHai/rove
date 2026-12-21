@@ -9,6 +9,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"time"
@@ -46,6 +47,10 @@ func ControlSocket() string {
 // one of those instead.
 var controlCommands = []string{"tab.new", "terminal.keep"}
 
+// controlTimeout bounds one control connection, so a client that connects and
+// says nothing cannot hold a handler open forever.
+const controlTimeout = 5 * time.Second
+
 // ServeControl answers `herdr-app do <command>` on the control socket, one
 // JSON line each way, as Herdr's window does. It is what puts a worker the
 // core runs on the screen: `tab.new` starts a tab, `terminal.keep` gives a
@@ -72,6 +77,17 @@ func (a *App) ServeControl() {
 		log.Printf("control: cannot serve %s: %v", path, err)
 		return
 	}
+	// The socket accepts commands that start programs, so make it reachable
+	// only by this account. Unix socket permissions are otherwise subject to
+	// the process umask, which commonly left it readable by every local user.
+	if runtime.GOOS != "windows" {
+		if err := os.Chmod(path, 0o600); err != nil {
+			_ = listener.Close()
+			_ = os.Remove(path)
+			log.Printf("control: cannot protect %s: %v", path, err)
+			return
+		}
+	}
 	go func() {
 		for {
 			conn, err := listener.Accept()
@@ -87,6 +103,7 @@ func (a *App) ServeControl() {
 // closes, as herdr-app does.
 func (a *App) serveControl(conn net.Conn) {
 	defer conn.Close()
+	_ = conn.SetReadDeadline(time.Now().Add(controlTimeout))
 	line, err := bufio.NewReader(io.LimitReader(conn, 1<<20)).ReadBytes('\n')
 	if err != nil && len(line) == 0 {
 		return
@@ -96,6 +113,7 @@ func (a *App) serveControl(conn net.Conn) {
 	if err != nil {
 		body = []byte(`{"error":"the window cannot answer"}`)
 	}
+	_ = conn.SetWriteDeadline(time.Now().Add(controlTimeout))
 	_, _ = conn.Write(append(body, '\n'))
 }
 

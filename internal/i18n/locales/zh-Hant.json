@@ -331,5 +331,10 @@
   "commandPalette": "命令面板",
   "toggleSidebar": "切換側欄",
   "switchToTabD": "切換到標籤頁 {arg1}",
-  "switchToSpaceD": "切換到空間 {arg1}"
+  "switchToSpaceD": "切換到空間 {arg1}",
+  "undoClose": "復原關閉",
+  "cannotUndoTheClose": "無法復原關閉",
+  "thisServerDoesNotKeepAHistoryOfClosed": "此伺服器不會保留已關閉窗格、標籤頁或空間的歷史記錄。",
+  "installFailed": "安裝失敗",
+  "committing": "正在提交…"
 }

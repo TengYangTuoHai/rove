@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"fmt"
 	"strings"
 	"time"
 
@@ -103,28 +104,31 @@ func parseRemoteEntries(out string) []fsEntry {
 	return entries
 }
 
-// readRemoteFile reads up to 400 kB of a file on a machine, for the preview.
-func (a *App) readRemoteFile(on, path string) []string {
-	res, err := a.S.Exec(on, "", []string{"sh", "-c", `head -c 400000 -- "$1"`, "sh", path}, 20*time.Second)
+// readRemoteFile reads a bounded slice of a file on a machine, for the
+// preview. It returns the preview lines, or the error text to show in place.
+func (a *App) readRemoteFile(on, path string) ([]string, string) {
+	// Ask for one more byte than the preview keeps, so a cut file is labelled.
+	script := fmt.Sprintf(`head -c %d -- "$1"`, previewMaxBytes+1)
+	res, err := a.S.Exec(on, "", []string{"sh", "-c", script, "sh", path}, 20*time.Second)
 	if err != nil {
-		return []string{err.Error()}
+		return nil, err.Error()
 	}
 	if res.Code != nil && *res.Code != 0 {
 		msg := strings.TrimSpace(res.Stderr)
 		if msg == "" {
 			msg = "cannot read this file"
 		}
-		return []string{msg}
+		return nil, msg
 	}
 	text := res.Stdout
+	truncated := len(text) > previewMaxBytes
+	if truncated {
+		text = string(trimPartialRune([]byte(text[:previewMaxBytes])))
+	}
 	if strings.ContainsRune(text, 0) {
-		return []string{a.tr("Binary file")}
+		return []string{a.tr("Binary file · no text preview")}, ""
 	}
-	lines := strings.Split(strings.TrimRight(text, "\n"), "\n")
-	if len(lines) > 4000 {
-		lines = append(lines[:4000], a.tr("… (file truncated)"))
-	}
-	return lines
+	return previewLines(text, truncated, a.tr), ""
 }
 
 // machineOfSpace is the machine a pane's folder lives on, "" here.

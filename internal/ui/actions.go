@@ -262,6 +262,29 @@ func (a *App) Run(action string) {
 		a.ToggleOverlay("settings")
 	case "app.check_updates":
 		go a.checkUpdates(true)
+	case "app.undo_close":
+		undo, ok := a.S.(Undoer)
+		if !ok {
+			a.toast(a.tr("Cannot undo the close"), a.tr("This server does not keep a history of closed panes, tabs or spaces."), "error")
+			return
+		}
+		go func() {
+			space, tab, pane, err := undo.UndoClose()
+			if err != nil {
+				a.toast(a.tr("Cannot undo the close"), err.Error(), "error")
+				return
+			}
+			if space != "" {
+				a.S.SelectSpace(0, space)
+			}
+			if tab != "" {
+				a.S.SelectTab(tab)
+			}
+			if pane != "" {
+				a.S.FocusPane(pane)
+			}
+			a.Repaint()
+		}()
 	case "app.help":
 		a.ToggleOverlay("help")
 	case "app.welcome":

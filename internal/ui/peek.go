@@ -39,21 +39,21 @@ func (a *App) peekTerminal(addr string) {
 	a.peek = peekState{addr: addr}
 	a.mu.Unlock()
 	a.OpenOverlay("peek")
-	go a.startPeek(addr)
+	theme, backend := a.T, a.S
+	go a.startPeek(addr, theme, backend)
 }
 
 // startPeek attaches the peek's terminal, as a pane's view does, and hands it
 // to the overlay to draw. The core takes a moment to answer, and the window
 // keeps drawing while it does.
-func (a *App) startPeek(addr string) {
-	if term := a.S.Terminal(addr); term == nil || !term.Live() {
+func (a *App) startPeek(addr string, t *Theme, backend Backend) {
+	if term := backend.Terminal(addr); term == nil || !term.Live() {
 		a.peekFailed(addr, fmt.Errorf("no running terminal %q", addr))
 		return
 	}
-	t := a.T
 	var view *terminal.Terminal
 	conn := newPeekConnection(func(cols, rows, cellW, cellH int) (peekStream, error) {
-		attached, err := a.S.Attach(addr, cols, rows, t.TerminalForeground, t.Background, t.Cursor, cellW, cellH)
+		attached, err := backend.Attach(addr, cols, rows, t.TerminalForeground, t.Background, t.Cursor, cellW, cellH)
 		if err != nil {
 			a.peekFailed(addr, err)
 			return nil, err

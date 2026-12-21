@@ -94,3 +94,15 @@ type Backend interface {
 	// running.
 	Close()
 }
+
+// Undoer is a backend that can reopen what the person closed most recently.
+// A server that keeps no undo history simply does not implement it.
+type Undoer interface {
+	UndoClose() (spaceID, tabID, paneID string, err error)
+}
+
+// ServerNamer is a backend that can name the server it talks to and where it
+// was found, for the Terminal section of Settings.
+type ServerNamer interface {
+	ServerName() (name, detail string)
+}

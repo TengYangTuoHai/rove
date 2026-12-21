@@ -3458,3 +3458,55 @@ func SwitchToSpaceD(arg1 string) string { return In(i18n.Locale()).SwitchToSpace
 func (msgs Messages) SwitchToSpaceD(arg1 string) string {
 	return Catalog.Format(msgs.locale, "switchToSpaceD", map[string]any{"arg1": arg1})
 }
+
+// UndoClose says "Undo close"
+// in the language the app shows.
+func UndoClose() string { return In(i18n.Locale()).UndoClose() }
+
+// UndoClose says "Undo close"
+// in the language of msgs.
+func (msgs Messages) UndoClose() string {
+	return Catalog.Format(msgs.locale, "undoClose", nil)
+}
+
+// CannotUndoTheClose says "Cannot undo the close"
+// in the language the app shows.
+func CannotUndoTheClose() string { return In(i18n.Locale()).CannotUndoTheClose() }
+
+// CannotUndoTheClose says "Cannot undo the close"
+// in the language of msgs.
+func (msgs Messages) CannotUndoTheClose() string {
+	return Catalog.Format(msgs.locale, "cannotUndoTheClose", nil)
+}
+
+// ThisServerDoesNotKeepAHistoryOfClosed says "This server does not keep a history of closed panes, tabs or spaces."
+// in the language the app shows.
+func ThisServerDoesNotKeepAHistoryOfClosed() string {
+	return In(i18n.Locale()).ThisServerDoesNotKeepAHistoryOfClosed()
+}
+
+// ThisServerDoesNotKeepAHistoryOfClosed says "This server does not keep a history of closed panes, tabs or spaces."
+// in the language of msgs.
+func (msgs Messages) ThisServerDoesNotKeepAHistoryOfClosed() string {
+	return Catalog.Format(msgs.locale, "thisServerDoesNotKeepAHistoryOfClosed", nil)
+}
+
+// InstallFailed says "Install failed"
+// in the language the app shows.
+func InstallFailed() string { return In(i18n.Locale()).InstallFailed() }
+
+// InstallFailed says "Install failed"
+// in the language of msgs.
+func (msgs Messages) InstallFailed() string {
+	return Catalog.Format(msgs.locale, "installFailed", nil)
+}
+
+// Committing says "Committing…"
+// in the language the app shows.
+func Committing() string { return In(i18n.Locale()).Committing() }
+
+// Committing says "Committing…"
+// in the language of msgs.
+func (msgs Messages) Committing() string {
+	return Catalog.Format(msgs.locale, "committing", nil)
+}

@@ -158,8 +158,11 @@ type App struct {
 	foldedSpaces   map[string]bool // the spaces folded to their header, as the settings keep them
 	foldedProjects map[string]bool // the project groups folded to their header, as the settings keep them
 
-	fsMu   sync.Mutex
-	remote map[string]*remoteDir
+	fsMu         sync.Mutex
+	remote       map[string]*remoteDir
+	filesToken   uint64 // supersedes a file preview read in flight
+	changesToken uint64 // supersedes changes reads when the folder or commit changes
+	diffToken    uint64 // supersedes an open diff read in flight
 }
 
 type paneTerm struct {
@@ -1444,16 +1447,18 @@ func (a *App) terminalFor(p herdr.PaneInfo) *terminal.Terminal {
 	a.startTokens[key] = token
 	a.mu.Unlock()
 
-	go a.startTerminal(key, p, token)
+	// The view is built off the UI thread; carry the theme and backend it was
+	// started with so a theme change in the meantime is not a race.
+	theme, backend := a.T, a.S
+	go a.startTerminal(key, p, token, theme, backend)
 	return nil
 }
 
 // startTerminal attaches to the pane's terminal and makes its view.
-func (a *App) startTerminal(key string, p herdr.PaneInfo, token uint64) {
-	t := a.T
+func (a *App) startTerminal(key string, p herdr.PaneInfo, token uint64, t *Theme, backend Backend) {
 	var conn *peekConnection
 	conn = newPeekConnection(func(cols, rows, cellW, cellH int) (peekStream, error) {
-		attached, err := a.S.Attach(p.Terminal, cols, rows, t.TerminalForeground, t.Background, t.Cursor, cellW, cellH)
+		attached, err := backend.Attach(p.Terminal, cols, rows, t.TerminalForeground, t.Background, t.Cursor, cellW, cellH)
 		if err != nil {
 			a.terminalFailedFor(key, conn, a.tr("Cannot show the terminal"), err)
 			return nil, err
@@ -1516,10 +1521,10 @@ func (a *App) startTerminal(key string, p herdr.PaneInfo, token uint64) {
 		a.mu.Unlock()
 		if current {
 			if p.Pane == "machine-add" {
-				a.S.RefreshMachines()
+				backend.RefreshMachines()
 				a.Repaint()
 			} else {
-				a.S.ClosePaneIfTerminal(p.Pane, p.Terminal)
+				backend.ClosePaneIfTerminal(p.Pane, p.Terminal)
 			}
 		}
 	}()

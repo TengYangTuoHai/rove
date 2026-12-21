@@ -65,6 +65,12 @@ func (s Status) HasUpdate() bool {
 	return s.Phase == PhaseAvailable || s.Phase == PhaseDownloading || s.Phase == PhaseReady
 }
 
+// InstallFailed reports whether the last download or install failed while an
+// update was already known. A failed check leaves Version empty instead.
+func (s Status) InstallFailed() bool {
+	return s.Phase == PhaseFailed && s.Version != ""
+}
+
 // Backend is MyGo's updater, separated so tests can avoid the network.
 type Backend interface {
 	Enabled() bool
@@ -97,6 +103,8 @@ type Checker struct {
 	backend     Backend
 	channel     int
 	checking    bool
+	checkingGen uint64 // checkGen of the in-flight check
+	checkGen    uint64 // incremented when the channel changes
 	installing  bool
 	up          *mygo.Update
 	status      Status
@@ -147,8 +155,15 @@ func (c *Checker) SetChannel(channel int) {
 	changed := c.channel != channel
 	c.channel = channel
 	if changed {
-		c.up = nil
-		c.status = Status{Phase: PhaseIdle, Checked: c.status.Checked}
+		// A check still in flight belongs to the old channel; its answer must
+		// not overwrite what the new channel reports. An install in flight is
+		// left to finish for the update already chosen.
+		c.checkGen++
+		if !c.installing {
+			c.checking = false
+			c.up = nil
+			c.status = Status{Phase: PhaseIdle, Checked: c.status.Checked}
+		}
 	}
 	backend := c.backend
 	c.mu.Unlock()
@@ -170,27 +185,52 @@ func (c *Checker) Status() Status {
 // Check asks the feed for a newer version and records what it found.
 func (c *Checker) Check(ctx context.Context) (Status, error) {
 	c.mu.Lock()
-	if c.checking || c.installing || c.status.Phase == PhaseReady {
+	if c.installing || c.status.Phase == PhaseReady || (c.checking && c.checkingGen == c.checkGen) {
 		status := c.status
 		c.mu.Unlock()
 		return status, nil
 	}
+	gen := c.checkGen
 	c.checking = true
+	c.checkingGen = gen
 	c.status.Phase = PhaseChecking
 	c.status.Err = ""
 	backend := c.backend
 	c.mu.Unlock()
 	c.changed()
 
-	up, err := backend.Check(ctx)
+	var up *mygo.Update
+	var err error
+	if backend == nil {
+		err = errors.New("no update source is available")
+	} else {
+		up, err = backend.Check(ctx)
+	}
 
 	c.mu.Lock()
+	if gen != c.checkGen {
+		// The channel changed while this check ran. Drop the old channel's
+		// answer; a check for the new channel may already be in flight.
+		if c.checkingGen == gen {
+			c.checking = false
+		}
+		status := c.status
+		c.mu.Unlock()
+		c.changed()
+		return status, nil
+	}
 	c.checking = false
 	c.status.Checked = time.Now()
 	switch {
 	case err != nil:
+		c.up = nil
 		c.status.Phase = PhaseFailed
 		c.status.Err = err.Error()
+		c.status.Version = ""
+		c.status.Notes = ""
+		c.status.Date = time.Time{}
+		c.status.Downloaded = 0
+		c.status.Total = 0
 	case up == nil:
 		c.up = nil
 		c.status.Phase = PhaseUpToDate
@@ -225,6 +265,10 @@ func (c *Checker) Install(ctx context.Context) error {
 	if c.checking || c.installing {
 		c.mu.Unlock()
 		return nil
+	}
+	if backend := c.backend; backend == nil {
+		c.mu.Unlock()
+		return errors.New("no update source is available")
 	}
 	c.installing = true
 	c.status.Phase = PhaseDownloading

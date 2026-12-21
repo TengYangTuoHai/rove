@@ -118,3 +118,21 @@ func TestControlSocketStaysWithOneWindow(t *testing.T) {
 		t.Fatal("the second window answered on the first window's socket")
 	}
 }
+
+func TestControlSocketIsPrivateToTheUser(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Unix socket permissions are a POSIX concern")
+	}
+	controlHomeForTest(t)
+	RegisterFonts()
+	app := NewApp(nil, ThemeByName("graphite"))
+	app.S = &herdr.Session{}
+	app.ServeControl()
+	info, err := os.Stat(ControlSocket())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := info.Mode().Perm(); got&0o077 != 0 {
+		t.Fatalf("control socket mode = %04o, want no group or other permissions", got)
+	}
+}

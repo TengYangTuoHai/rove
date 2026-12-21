@@ -543,5 +543,10 @@
   "commandPalette": "Command palette",
   "toggleSidebar": "Toggle sidebar",
   "switchToTabD": "Switch to tab {arg1}",
-  "switchToSpaceD": "Switch to space {arg1}"
+  "switchToSpaceD": "Switch to space {arg1}",
+  "undoClose": "Undo close",
+  "cannotUndoTheClose": "Cannot undo the close",
+  "thisServerDoesNotKeepAHistoryOfClosed": "This server does not keep a history of closed panes, tabs or spaces.",
+  "installFailed": "Install failed",
+  "committing": "Committing…"
 }

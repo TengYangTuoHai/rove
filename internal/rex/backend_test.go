@@ -85,10 +85,14 @@ func TestReorderWindowsUsesOneBasedIndex(t *testing.T) {
 }
 
 func navigationBackend(attached string) *Backend {
+	joined := map[string]bool{}
+	if attached != "" {
+		joined[attached] = true
+	}
 	return &Backend{
 		sessions: []Session{{ID: "s1", Label: "one"}, {ID: "s2", Label: "two"}, {ID: "s3", Label: "three"}},
 		active:   "s1",
-		attached: attached,
+		attached: joined,
 		views:    map[string]*View{},
 		tabs:     map[string]string{},
 		zoom:     map[string]string{},
@@ -372,5 +376,329 @@ func TestBackendIndicesAreOneBased(t *testing.T) {
 	}
 	if places[0].Tabs[0].Index != 1 || places[0].Tabs[1].Index != 2 {
 		t.Fatalf("tab indices = %d, %d, want 1, 2", places[0].Tabs[0].Index, places[0].Tabs[1].Index)
+	}
+}
+
+// TestBackendSyncsZoomAndRaisesBackgroundAlerts checks state derived from a
+// view and a status change: a server-side zoom is reflected in Zoomed(), and a
+// finished agent outside the shown space becomes an alert once.
+func TestBackendSyncsZoomAndRaisesBackgroundAlerts(t *testing.T) {
+	viewOne := &View{
+		SessionID: "s1", Active: "w1",
+		Windows: []Window{{
+			ID: "w1", Focused: "b1", TiledZoomed: "b1",
+			Layers: []Layer{{ID: "l1", Kind: "tiled", Blocks: []Block{{ID: "b1", Flavor: FlavorShell}}}},
+		}},
+	}
+	viewTwo := &View{
+		SessionID: "s2", Active: "w2",
+		Windows: []Window{{
+			ID: "w2", Focused: "b2",
+			Layers: []Layer{{ID: "l2", Kind: "tiled", Blocks: []Block{{ID: "b2", Flavor: FlavorShell}}}},
+		}},
+	}
+	b := &Backend{
+		sessions: []Session{{ID: "s1", Label: "one"}, {ID: "s2", Label: "two"}},
+		views:    map[string]*View{"s1": viewOne, "s2": viewTwo},
+		detail: map[string]blockDetail{
+			"b1": {Status: &StatusRecord{State: "working", EffectiveApp: "claude-code"}},
+			"b2": {Status: &StatusRecord{State: "working", EffectiveApp: "codex"}},
+		},
+		active:   "s1",
+		tabs:     map[string]string{},
+		zoom:     map[string]string{},
+		terminal: map[string]*herdr.Terminal{},
+		paneOf:   map[string]string{},
+		seen:     map[string]bool{},
+	}
+	b.mu.Lock()
+	b.reindexLocked()
+	b.mu.Unlock()
+	if got := b.Zoomed(); got != "b1" {
+		t.Fatalf("Zoomed() = %q, want the view's tiled zoom b1", got)
+	}
+	if got := b.TakeAgentAlerts(); len(got) != 0 {
+		t.Fatalf("initial snapshot raised alerts: %+v", got)
+	}
+
+	// The first agent finishes while the second space is shown.
+	b.mu.Lock()
+	b.active = "s2"
+	b.detail["b1"] = blockDetail{Status: &StatusRecord{State: "done", EffectiveApp: "claude-code"}}
+	b.reindexLocked()
+	b.mu.Unlock()
+	alerts := b.TakeAgentAlerts()
+	if len(alerts) != 1 {
+		t.Fatalf("alerts = %+v, want one done alert", alerts)
+	}
+	if alerts[0].Address != "b1" || alerts[0].Status != "done" || alerts[0].Space != "s1" {
+		t.Fatalf("alert = %+v", alerts[0])
+	}
+	if again := b.TakeAgentAlerts(); len(again) != 0 {
+		t.Fatalf("drained alert repeated: %+v", again)
+	}
+	if got := b.Zoomed(); got != "" {
+		t.Fatalf("Zoomed() for the shown space = %q, want none", got)
+	}
+}
+
+// TestBackendReadsDetailsForEverySession is the live check for the original
+// attachment bug: without session.attach_all only the last session's blocks
+// had their title and folder read. Both sessions must get their details.
+func TestBackendReadsDetailsForEverySession(t *testing.T) {
+	c := live(t)
+	b, err := Follow(context.Background(), Config{})
+	if err != nil {
+		t.Skip("no Rex server:", err)
+	}
+	t.Cleanup(b.Close)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	stamp := time.Now().UnixNano()
+	type made struct {
+		session, block, title string
+	}
+	var sessions []made
+	for i := 0; i < 2; i++ {
+		label := fmt.Sprintf("rove-detail-%d-%d", i, stamp)
+		out, err := c.NewSession(ctx, label, ShellNode("/tmp"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		blocks := out.AllBlocks()
+		if len(blocks) == 0 {
+			t.Fatalf("session %s has no blocks: %+v", label, out)
+		}
+		sid, bid, title := out.ID, blocks[0], fmt.Sprintf("rove-title-%d-%d", i, stamp)
+		sessions = append(sessions, made{sid, bid, title})
+		t.Cleanup(func() {
+			ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+			defer cancel()
+			_ = c.Destroy(ctx, sid)
+		})
+		if _, err := c.Attach(ctx, sid); err != nil {
+			t.Fatal(err)
+		}
+		cmd := fmt.Sprintf("printf '\\033]2;%s\\007'; printf '\\033]7;file://localhost/tmp\\007'\r", title)
+		if err := c.Type(ctx, sid, bid, cmd); err != nil {
+			t.Fatal(err)
+		}
+	}
+	deadline := time.Now().Add(15 * time.Second)
+	for {
+		ready := true
+		for _, s := range sessions {
+			term := b.Terminal(s.block)
+			if term == nil || term.Title != s.title || !strings.HasSuffix(term.Cwd, "/tmp") {
+				ready = false
+				break
+			}
+		}
+		if ready {
+			return
+		}
+		if time.Now().After(deadline) {
+			for _, s := range sessions {
+				t.Logf("terminal %s: %+v", s.block, b.Terminal(s.block))
+			}
+			t.Fatalf("details did not arrive for every session")
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+}
+
+// TestBackendNewSpaceHonorsFolder starts a session in /tmp and asks the shell
+// where it is, checking that the shell flavor's cwd option reaches the server.
+func TestBackendNewSpaceHonorsFolder(t *testing.T) {
+	b, err := Follow(context.Background(), Config{})
+	if err != nil {
+		t.Skip("no Rex server:", err)
+	}
+	t.Cleanup(b.Close)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	name := fmt.Sprintf("rove-cwd-%d", time.Now().UnixNano())
+	sp, tab, err := b.NewSpace(name, "/tmp", "", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		defer cancel()
+		_ = b.Client().Destroy(ctx, sp.ID)
+	})
+	panes := b.Panes(tab.ID)
+	if len(panes) == 0 {
+		t.Fatalf("new space %s has no panes", sp.ID)
+	}
+	block := panes[0].Terminal
+	if err := b.Client().Type(ctx, sp.ID, block, "pwd; echo ROVECWDDONE\r"); err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(15 * time.Second)
+	for {
+		screen, err := b.Client().Screen(ctx, sp.ID, block)
+		if err == nil && strings.Contains(screen, "ROVECWDDONE") && strings.Contains(screen, "tmp") {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("shell did not start in /tmp; screen = %q", screen)
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+}
+
+// TestBackendUndoCloseRestoresPane closes a pane undoably and brings it back.
+func TestBackendUndoCloseRestoresPane(t *testing.T) {
+	b, err := Follow(context.Background(), Config{})
+	if err != nil {
+		t.Skip("no Rex server:", err)
+	}
+	t.Cleanup(b.Close)
+	sp, tab, err := b.NewSpace(fmt.Sprintf("rove-undo-%d", time.Now().UnixNano()), "/tmp", "", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		defer cancel()
+		_ = b.Client().Destroy(ctx, sp.ID)
+	})
+	panes := b.Panes(tab.ID)
+	if len(panes) == 0 {
+		t.Fatal("new space has no panes")
+	}
+	paneID := panes[0].Pane
+	b.ClosePane(paneID)
+	deadline := time.Now().Add(10 * time.Second)
+	for len(b.Panes(tab.ID)) != 0 {
+		if time.Now().After(deadline) {
+			t.Fatalf("pane %s did not close", paneID)
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	session, window, block, err := b.UndoClose()
+	if err != nil {
+		t.Fatalf("UndoClose: %v", err)
+	}
+	if session != sp.ID || window != tab.ID || block != paneID {
+		t.Fatalf("undo returned %q/%q/%q, want %q/%q/%q", session, window, block, sp.ID, tab.ID, paneID)
+	}
+	deadline = time.Now().Add(10 * time.Second)
+	for len(b.Panes(tab.ID)) == 0 {
+		if time.Now().After(deadline) {
+			t.Fatal("undone pane did not come back")
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	if got := b.Panes(tab.ID)[0].Pane; got != paneID {
+		t.Fatalf("restored pane = %q, want %q", got, paneID)
+	}
+}
+
+// TestBackendZoomRoundTrip checks that a zoom made through the backend is
+// reflected from the server's view, and cleared again.
+func TestBackendZoomRoundTrip(t *testing.T) {
+	b, err := Follow(context.Background(), Config{})
+	if err != nil {
+		t.Skip("no Rex server:", err)
+	}
+	t.Cleanup(b.Close)
+	sp, tab, err := b.NewSpace(fmt.Sprintf("rove-zoom-%d", time.Now().UnixNano()), "/tmp", "", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		defer cancel()
+		_ = b.Client().Destroy(ctx, sp.ID)
+	})
+	panes := b.Panes(tab.ID)
+	if len(panes) == 0 {
+		t.Fatal("new space has no panes")
+	}
+	pane := panes[0].Pane
+	b.ZoomPane(pane)
+	waitZoom := func(want string) {
+		t.Helper()
+		deadline := time.Now().Add(5 * time.Second)
+		for b.Zoomed() != want {
+			if time.Now().After(deadline) {
+				ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+				view, verr := b.Client().View(ctx, sp.ID)
+				cancel()
+				b.mu.Lock()
+				zoom := b.zoom[b.paneOf[pane]]
+				b.mu.Unlock()
+				var got string
+				if view != nil && len(view.Windows) > 0 {
+					got = view.Windows[0].TiledZoomed
+				}
+				t.Fatalf("Zoomed() = %q, want %q; backend zoom=%q server TiledZoomed=%q verr=%v", b.Zoomed(), want, zoom, got, verr)
+			}
+			time.Sleep(50 * time.Millisecond)
+		}
+	}
+	waitZoom(pane)
+	b.ZoomPane(pane)
+	waitZoom("")
+}
+
+// TestBackendUndoClosedSpace brings a whole closed space back.
+func TestBackendUndoClosedSpace(t *testing.T) {
+	b, err := Follow(context.Background(), Config{})
+	if err != nil {
+		t.Skip("no Rex server:", err)
+	}
+	t.Cleanup(b.Close)
+	sp, tab, err := b.NewSpace(fmt.Sprintf("rove-undospace-%d", time.Now().UnixNano()), "/tmp", "", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	panes := b.Panes(tab.ID)
+	if len(panes) == 0 {
+		t.Fatal("new space has no panes")
+	}
+	paneID := panes[0].Pane
+	hasSpace := func(id string) bool {
+		for _, p := range b.Places() {
+			if p.ID == id {
+				return true
+			}
+		}
+		return false
+	}
+	b.CloseSpace(sp.ID)
+	deadline := time.Now().Add(10 * time.Second)
+	for hasSpace(sp.ID) {
+		if time.Now().After(deadline) {
+			t.Fatalf("space %s did not close", sp.ID)
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	session, window, block, err := b.UndoClose()
+	if err != nil {
+		t.Fatalf("UndoClose: %v", err)
+	}
+	t.Cleanup(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		defer cancel()
+		_ = b.Client().Destroy(ctx, sp.ID)
+	})
+	if session != sp.ID || window != tab.ID || block != paneID {
+		t.Fatalf("undo returned %q/%q/%q, want %q/%q/%q", session, window, block, sp.ID, tab.ID, paneID)
+	}
+	deadline = time.Now().Add(10 * time.Second)
+	for !hasSpace(sp.ID) {
+		if time.Now().After(deadline) {
+			t.Fatal("undone space did not come back")
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	if b.ActiveSpaceID() != sp.ID {
+		t.Fatalf("active space = %q, want restored %q", b.ActiveSpaceID(), sp.ID)
+	}
+	if got := b.Panes(tab.ID); len(got) == 0 || got[0].Pane != paneID {
+		t.Fatalf("restored panes = %+v, want %q", got, paneID)
 	}
 }

@@ -91,29 +91,34 @@ type Welcome struct {
 	Features []string `json:"features"`
 }
 
-// Client is one connection to a Rex server.
+// Client is one connection to a Rex server. The connection can be restored
+// after it drops with Reconnect, which continues the same server-side client
+// when the server still remembers its reconnect token.
 type Client struct {
-	conn     *websocket.Conn
-	endpoint string // the address its data connections reach
+	endpoint   string // the address its control and data connections reach
+	clientInfo ClientInfo
 
-	writeMu sync.Mutex
+	writeMu     sync.Mutex // one control message written at a time
+	reconnectMu sync.Mutex // one reconnect attempt at a time
 
-	mu      sync.Mutex
-	pending map[string]chan response
-	token   string // the newest reconnect token, for a later hello
-	closed  bool
-	limit   int
+	mu         sync.Mutex
+	conn       *websocket.Conn
+	pending    map[string]chan response
+	token      string // the newest reconnect token, for a later hello
+	closed     bool   // the current connection is gone
+	userClosed bool   // Close was called: Reconnect must not bring it back
+	limit      int
 
 	// OnEvent sees every event message's payload, whose own "type" names it.
+	// Use SetHandlers when the handlers are installed after Connect.
 	OnEvent func(payload json.RawMessage)
 	// OnClose sees the connection end, with the reason the server gave.
 	OnClose func(err error)
 
 	Hello Welcome
 
-	done     chan struct{}
-	closeOne sync.Once
-	nextID   atomic.Uint64
+	done   chan struct{} // closed when conn is lost; replaced by Reconnect
+	nextID atomic.Uint64
 }
 
 // response is one answer to a request. A response's seq is the last event
@@ -141,73 +146,102 @@ func Connect(ctx context.Context, cfg Config) (*Client, error) {
 		return nil, err
 	}
 	conn.SetReadLimit(1 << 20)
-	c := &Client{
-		conn:     conn,
-		endpoint: endpoint,
-		pending:  map[string]chan response{},
-		done:     make(chan struct{}),
-		limit:    1 << 20,
-	}
-	if err := c.handshake(ctx, cfg.Client); err != nil {
-		_ = conn.Close(websocket.StatusPolicyViolation, "hello failed")
-		return nil, err
-	}
-	go c.readLoop()
-	return c, nil
-}
-
-// handshake sends the hello and reads the welcome, which is always the
-// server's first message.
-func (c *Client) handshake(ctx context.Context, info ClientInfo) error {
+	info := cfg.Client
 	if info.Kind == "" {
 		info.Kind = "other"
 	}
-	hello := struct {
-		Type        string      `json:"type"`
-		APIRevision int         `json:"api_revision"`
-		Client      *ClientInfo `json:"client"`
-	}{Type: "hello", APIRevision: APIRevision, Client: &info}
+	c := &Client{
+		conn:       conn,
+		endpoint:   endpoint,
+		clientInfo: info,
+		pending:    map[string]chan response{},
+		done:       make(chan struct{}),
+		limit:      1 << 20,
+	}
+	hello, err := exchangeHello(ctx, conn, info, "")
+	if err != nil {
+		_ = conn.Close(websocket.StatusPolicyViolation, "hello failed")
+		return nil, err
+	}
+	c.installHello(hello)
+	go c.readLoop(conn, c.done)
+	return c, nil
+}
+
+// helloRequest is the first message a client sends on a control connection.
+type helloRequest struct {
+	Type           string      `json:"type"`
+	APIRevision    int         `json:"api_revision"`
+	ReconnectToken string      `json:"reconnect_token,omitempty"`
+	Client         *ClientInfo `json:"client"`
+}
+
+// exchangeHello sends the hello and reads the welcome, which is always the
+// server's first message. token is empty for a new client and the newest
+// reconnect token when continuing one.
+func exchangeHello(ctx context.Context, conn *websocket.Conn, info ClientInfo, token string) (Welcome, error) {
+	hello := helloRequest{Type: "hello", APIRevision: APIRevision, ReconnectToken: token, Client: &info}
 	body, err := json.Marshal(hello)
 	if err != nil {
-		return err
+		return Welcome{}, err
 	}
 	// The server drops a hello over 512 bytes, and refuses to resume a client
-	// whose token was compressed on the way out.
+	// whose token was compressed on the way out. A label is the only part
+	// that can be dropped without changing who the client is.
 	if len(body) >= maxHello {
 		info.Label = ""
 		hello.Client = &info
 		if body, err = json.Marshal(hello); err != nil {
-			return err
+			return Welcome{}, err
 		}
 	}
 	writeCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-	if err := c.conn.Write(writeCtx, websocket.MessageText, body); err != nil {
-		return fmt.Errorf("rex: hello: %w", err)
+	if err := conn.Write(writeCtx, websocket.MessageText, body); err != nil {
+		return Welcome{}, fmt.Errorf("rex: hello: %w", err)
 	}
 	readCtx, cancelRead := context.WithTimeout(ctx, 5*time.Second)
 	defer cancelRead()
-	kind, msg, err := c.conn.Read(readCtx)
+	kind, msg, err := conn.Read(readCtx)
 	if err != nil {
-		return fmt.Errorf("rex: welcome: %w", err)
+		return Welcome{}, fmt.Errorf("rex: welcome: %w", err)
 	}
 	if kind != websocket.MessageText {
-		return errors.New("rex: welcome was not text")
+		return Welcome{}, errors.New("rex: welcome was not text")
 	}
-	if err := json.Unmarshal(msg, &c.Hello); err != nil {
-		return fmt.Errorf("rex: welcome: %w", err)
+	var welcome Welcome
+	if err := json.Unmarshal(msg, &welcome); err != nil {
+		return Welcome{}, fmt.Errorf("rex: welcome: %w", err)
 	}
-	if c.Hello.Type != "welcome" || c.Hello.Protocol != Protocol {
-		return fmt.Errorf("rex: server answered %q on %q", c.Hello.Type, c.Hello.Protocol)
+	if welcome.Type != "welcome" || welcome.Protocol != Protocol {
+		return Welcome{}, fmt.Errorf("rex: server answered %q on %q", welcome.Type, welcome.Protocol)
 	}
-	if c.Hello.Limits.MaxMessageBytes > 0 {
-		c.limit = c.Hello.Limits.MaxMessageBytes
+	return welcome, nil
+}
+
+// installHello records a handshake's result on the client. The caller holds
+// no lock.
+func (c *Client) installHello(welcome Welcome) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.Hello = welcome
+	if welcome.Limits.MaxMessageBytes > 0 {
+		c.limit = welcome.Limits.MaxMessageBytes
+	}
+	if c.conn != nil {
 		c.conn.SetReadLimit(int64(c.limit))
 	}
-	if c.Hello.Client != nil {
-		c.token = c.Hello.Client.ReconnectToken
+	if welcome.Client != nil {
+		c.token = welcome.Client.ReconnectToken
 	}
-	return nil
+}
+
+// SetHandlers installs the event and close callbacks. It is safe to call
+// after Connect, whose read loop is already running.
+func (c *Client) SetHandlers(onEvent func(json.RawMessage), onClose func(error)) {
+	c.mu.Lock()
+	c.OnEvent, c.OnClose = onEvent, onClose
+	c.mu.Unlock()
 }
 
 // message is one message the server sends: the welcome (already read), an
@@ -220,11 +254,11 @@ type message struct {
 	Error   *Error          `json:"error"`
 }
 
-func (c *Client) readLoop() {
+func (c *Client) readLoop(conn *websocket.Conn, done chan struct{}) {
 	for {
-		kind, data, err := c.conn.Read(context.Background())
+		kind, data, err := conn.Read(context.Background())
 		if err != nil {
-			c.lost(err)
+			c.lost(conn, done, err)
 			return
 		}
 		if kind != websocket.MessageText {
@@ -243,41 +277,116 @@ func (c *Client) readLoop() {
 			if ch != nil {
 				ch <- response{ID: msg.ID, Seq: msg.Seq, Payload: msg.Payload, Error: msg.Error}
 			}
-		case "event":
-			if c.OnEvent != nil {
-				c.OnEvent(msg.Payload)
-			}
-		case "welcome":
-			// A resumed connection's welcome can follow an earlier one.
-			if c.OnEvent != nil {
-				c.OnEvent(msg.Payload)
+		case "event", "welcome":
+			// A resumed connection's welcome can follow an earlier one; pass
+			// it to the event handler like any other server message.
+			c.mu.Lock()
+			onEvent := c.OnEvent
+			c.mu.Unlock()
+			if onEvent != nil {
+				onEvent(msg.Payload)
 			}
 		}
 	}
 }
 
-func (c *Client) lost(err error) {
-	c.closeOne.Do(func() {
-		c.mu.Lock()
-		c.closed = true
-		pending := c.pending
-		c.pending = map[string]chan response{}
+// lost marks one connection dead. A late error from a connection that has
+// already been replaced is ignored.
+func (c *Client) lost(conn *websocket.Conn, done chan struct{}, err error) {
+	c.mu.Lock()
+	if c.conn != conn || c.closed {
 		c.mu.Unlock()
-		close(c.done)
-		for _, ch := range pending {
-			select {
-			case ch <- response{Error: &Error{Code: "closed", Message: "lost the server"}}:
-			default:
-			}
+		return
+	}
+	c.closed = true
+	pending := c.pending
+	c.pending = map[string]chan response{}
+	onClose := c.OnClose
+	c.mu.Unlock()
+	close(done)
+	for _, ch := range pending {
+		select {
+		case ch <- response{Error: &Error{Code: "closed", Message: "lost the server"}}:
+		default:
 		}
-		if c.OnClose != nil {
-			c.OnClose(err)
-		}
-	})
+	}
+	if onClose != nil {
+		onClose(err)
+	}
 }
 
-// Done closes when the connection is gone.
-func (c *Client) Done() <-chan struct{} { return c.done }
+// Reconnect opens a new control connection after the previous one dropped,
+// sending the newest reconnect token so the server can continue the same
+// client. When the token is no longer known the server starts a fresh client,
+// which the caller discovers from Hello.Client.Resumed and session.attach_all.
+func (c *Client) Reconnect(ctx context.Context) error {
+	c.reconnectMu.Lock()
+	defer c.reconnectMu.Unlock()
+
+	c.mu.Lock()
+	if c.userClosed {
+		c.mu.Unlock()
+		return errors.New("rex: closed by the app")
+	}
+	if !c.closed {
+		c.mu.Unlock()
+		return nil // another caller already restored it
+	}
+	endpoint, token, info, limit := c.endpoint, c.token, c.clientInfo, c.limit
+	c.mu.Unlock()
+
+	conn, err := dial(ctx, endpoint, "/api/control", Protocol)
+	if err != nil {
+		return err
+	}
+	conn.SetReadLimit(int64(limit))
+	welcome, err := exchangeHello(ctx, conn, info, token)
+	if err != nil {
+		_ = conn.Close(websocket.StatusPolicyViolation, "hello failed")
+		return err
+	}
+
+	c.mu.Lock()
+	if c.userClosed {
+		c.mu.Unlock()
+		_ = conn.Close(websocket.StatusNormalClosure, "closed by the app")
+		return errors.New("rex: closed by the app")
+	}
+	done := make(chan struct{})
+	c.conn = conn
+	c.closed = false
+	c.done = done
+	c.pending = map[string]chan response{}
+	c.Hello = welcome
+	if welcome.Limits.MaxMessageBytes > 0 {
+		c.limit = welcome.Limits.MaxMessageBytes
+	}
+	if welcome.Client != nil {
+		c.token = welcome.Client.ReconnectToken
+	}
+	if c.limit > 0 {
+		conn.SetReadLimit(int64(c.limit))
+	}
+	c.mu.Unlock()
+
+	go c.readLoop(conn, done)
+	return nil
+}
+
+// Done closes when the current connection is gone. After Reconnect it returns
+// a fresh channel for the new connection.
+func (c *Client) Done() <-chan struct{} {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.done
+}
+
+// Endpoint is the server address this client connects to.
+func (c *Client) Endpoint() string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.endpoint
+}
 
 // Call runs one method and waits for its answer, returning the result and the
 // seq of the last event the result already includes.
@@ -295,15 +404,16 @@ func (c *Client) Call(ctx context.Context, method string, params any) (json.RawM
 	}
 	ch := make(chan response, 1)
 	c.mu.Lock()
-	if c.closed {
+	if c.closed || c.conn == nil {
 		c.mu.Unlock()
 		return nil, 0, errors.New("rex: lost the server")
 	}
+	conn, done := c.conn, c.done
 	c.pending[id] = ch
 	c.mu.Unlock()
 
 	c.writeMu.Lock()
-	err = c.conn.Write(ctx, websocket.MessageText, body)
+	err = conn.Write(ctx, websocket.MessageText, body)
 	c.writeMu.Unlock()
 	if err != nil {
 		c.mu.Lock()
@@ -322,7 +432,7 @@ func (c *Client) Call(ctx context.Context, method string, params any) (json.RawM
 		delete(c.pending, id)
 		c.mu.Unlock()
 		return nil, 0, ctx.Err()
-	case <-c.done:
+	case <-done:
 		return nil, 0, errors.New("rex: lost the server")
 	}
 }
@@ -339,10 +449,45 @@ func (c *Client) CallInto(ctx context.Context, method string, params, out any) e
 	return json.Unmarshal(raw, out)
 }
 
-// Close ends the connection. The server keeps the sessions it runs.
+// Close ends the connection for good. The server keeps the sessions it runs.
 func (c *Client) Close() error {
-	c.lost(errors.New("rex: closed by the app"))
-	return c.conn.Close(websocket.StatusNormalClosure, "")
+	c.reconnectMu.Lock()
+	c.mu.Lock()
+	if c.userClosed {
+		c.mu.Unlock()
+		c.reconnectMu.Unlock()
+		return nil
+	}
+	c.userClosed = true
+	conn := c.conn
+	wasOpen := !c.closed && conn != nil
+	var done chan struct{}
+	var pending map[string]chan response
+	if wasOpen {
+		c.closed = true
+		done = c.done
+		pending = c.pending
+		c.pending = map[string]chan response{}
+	}
+	onClose := c.OnClose
+	c.mu.Unlock()
+	c.reconnectMu.Unlock()
+	if wasOpen {
+		close(done)
+		for _, ch := range pending {
+			select {
+			case ch <- response{Error: &Error{Code: "closed", Message: "closed by the app"}}:
+			default:
+			}
+		}
+		if onClose != nil {
+			onClose(errors.New("rex: closed by the app"))
+		}
+	}
+	if conn != nil {
+		return conn.Close(websocket.StatusNormalClosure, "")
+	}
+	return nil
 }
 
 // dial opens a WebSocket to the server at endpoint. Over a Unix socket or a
